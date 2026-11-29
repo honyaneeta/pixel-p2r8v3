@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MSX / TIC-80 Software 3D Grass & Wind Simulation (256x192)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #101612;
+    color: #e8f0e9;
+    font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', monospace;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex;
+    flex-direction: row;
+  }
+  #stage-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: #0a0e0c;
+  }
+  #canvas-container {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: crosshair;
+    touch-action: none;
+    min-height: 0;
+    min-width: 0;
+    padding: 8px 8px 6px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: calc((100vh - 74px) * (4 / 3));
+    max-height: calc((100vw - 326px) * (3 / 4));
+    aspect-ratio: 4 / 3;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 2px solid #2c3e32;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.75);
+    touch-action: none;
+  }
+  #info-bar {
+    flex: 0 0 auto;
+    background: #0e1611;
+    border-top: 1px solid rgba(140, 210, 130, 0.25);
+    padding: 7px 12px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #cfe0d2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 14px;
+    user-select: none;
+  }
+  #info-bar .info-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  #info-bar .info-hint {
+    color: #9bb3a0;
+    font-size: 10.5px;
+  }
+  #info-bar strong { color: #9be870; }
+
+  #controls {
+    width: 310px;
+    background: rgba(18, 26, 21, 0.98);
+    border-left: 1px solid rgba(140, 210, 130, 0.25);
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+  }
+  #drawer-handle { display: none; }
+  #tab-bar { display: none; }
+  #controls-scroll {
+    padding: 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+  }
+  h2 {
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: #a8f07d;
+    border-bottom: 1px solid rgba(140, 210, 130, 0.22);
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+  .param-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .param {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .param-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #cfe0d2;
+  }
+  .param-header span.val {
+    color: #9be870;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    background: #2b3f30;
+    border-radius: 3px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #9be870;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(155, 232, 112, 0.6);
+  }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  button {
+    flex: 1;
+    padding: 9px 8px;
+    background: #28442e;
+    color: #e8f5e9;
+    border: 1px solid rgba(155, 232, 112, 0.35);
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:active, button:hover { background: #396141; }
+  select {
+    background: #223426;
+    color: #e8f5e9;
+    border: 1px solid rgba(155, 232, 112, 0.35);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #cfe0d2;
+    padding: 2px 0;
+  }
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #9be870;
+  }
+
+  @media (max-width: 768px) and (orientation: portrait), (max-width: 600px) {
+    body {
+      flex-direction: column;
+    }
+    #stage-column {
+      flex: 0 0 auto;
+      width: 100%;
+    }
+    #canvas-container {
+      flex: 0 0 auto;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 52vh;
+      padding: 4px;
+    }
+    canvas {
+      max-width: 100%;
+      max-height: 100%;
+    }
+    #info-bar {
+      padding: 5px 10px;
+      font-size: 10.5px;
+      gap: 2px 10px;
+    }
+    #info-bar .info-hint {
+      font-size: 10px;
+    }
+    #controls {
+      width: 100%;
+      flex: 1 1 auto;
+      border-left: none;
+      border-top: 1px solid rgba(140, 210, 130, 0.35);
+      min-height: 0;
+    }
+    #controls.collapsed {
+      flex: 0 0 70px;
+    }
+    #drawer-handle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 0 4px;
+      cursor: pointer;
+      touch-action: pan-y;
+    }
+    #drawer-handle::before {
+      content: "";
+      width: 38px;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(155, 232, 112, 0.45);
+    }
+    #tab-bar {
+      display: flex;
+      padding: 3px 10px 7px;
+      gap: 5px;
+      border-bottom: 1px solid rgba(140, 210, 130, 0.2);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 6px 4px;
+      font-size: 11px;
+      background: #203024;
+      border: 1px solid rgba(140, 210, 130, 0.2);
+      border-radius: 5px;
+      color: #a8c2ad;
+    }
+    .tab-btn.active {
+      background: #35593c;
+      color: #ffffff;
+      border-color: #9be870;
+    }
+    #controls-scroll {
+      padding: 10px 14px 18px;
+    }
+    .param-group { display: none; }
+    .param-group.active-tab { display: flex; }
+    .param-group h2 { display: none; }
+    input[type="range"]::-webkit-slider-thumb {
+      width: 21px;
+      height: 21px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage-column">
+  <div id="canvas-container">
+    <canvas id="simCanvas" width="256" height="192"></canvas>
+  </div>
+  <div id="info-bar">
+    <div class="info-main">
+      <span><strong>256×192</strong> <strong id="meshBadge">Polygon</strong> (<strong id="modeBadge">Full Color</strong>)</span>
+      <span>Shade: <strong id="shadeBadge">Phong + Rim</strong></span>
+      <span>FPS: <strong id="fpsDisplay">60</strong></span>
+      <span>Yaw: <strong id="yawDisplay">0°</strong> / Pitch: <strong id="pitchDisplay">14°</strong></span>
+    </div>
+    <div class="info-hint">1本指: 3D空間なでる / 2本指上下左右(or Shift+ドラッグ): カメラ回転</div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="drawer-handle" title="タップまたは上下スワイプでパネル開閉"></div>
+  <div id="tab-bar">
+    <button class="tab-btn active" data-target="tab-display">表示・陰影</button>
+    <button class="tab-btn" data-target="tab-grass">草の設定</button>
+    <button class="tab-btn" data-target="tab-wind">風・カメラ</button>
+  </div>
+
+  <div id="controls-scroll">
+    <div class="param-group active-tab" id="tab-display">
+      <h2>描画方式・シェーディング (Mesh & Shading)</h2>
+      <div class="param">
+        <div class="param-header"><span>草の描画方式 (Render Method)</span></div>
+        <select id="p-meshMode">
+          <option value="polygon" selected>3Dポリゴン (3 Tris / Blade)</option>
+          <option value="bezier">ベジェスプライト (Quadratic Curve Ribbon)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>ポリゴンシェーディング (Polygon Shading)</span></div>
+        <select id="p-shadeMode">
+          <option value="phong_rim" selected>きれいな陰影 (Phong + Rim + AO)</option>
+          <option value="smooth_phong">スムーズ法線 (Smooth Phong)</option>
+          <option value="flat">フラット法線 (Flat Faceted)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>カラーモード (256×192 固定)</span></div>
+        <select id="p-displayMode">
+          <option value="full" selected>フルカラー (24-bit True Color)</option>
+          <option value="screen12">MSX2+ SCREEN 12 (YJK 19,268色)</option>
+          <option value="screen8">MSX2 SCREEN 8 (RGB 3-3-2 256色)</option>
+          <option value="tic80">TIC-80 (Sweetie-16 16色パレット)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>色調シーン (Scene Theme)</span></div>
+        <select id="p-palette">
+          <option value="hyrule" selected>草原の緑 (Vibrant Meadow)</option>
+          <option value="autumn">黄金の秋風 (Golden Autumn)</option>
+          <option value="twilight">黄昏の平原 (Twilight Field)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>陰影・ライティング強度 (Shading)</span><span class="val" id="val-shade">0.85</span></div>
+        <input type="range" id="p-shade" min="0.0" max="1.4" step="0.05" value="0.85">
+      </div>
+      <label class="toggle-row">
+        <span>4×4 ベイヤーディザリング (Bayer Dither)</span>
+        <input type="checkbox" id="p-dither" checked>
+      </label>
+      <label class="toggle-row">
+        <span>ポリゴンエッジ強調 (Wire/Edge Tint)</span>
+        <input type="checkbox" id="p-edge">
+      </label>
+    </div>
+
+    <div class="param-group" id="tab-grass">
+      <h2>草のパラメーター (Grass)</h2>
+      <div class="param">
+        <div class="param-header"><span>草の本数 (Density)</span><span class="val" id="val-count">10000</span></div>
+        <input type="range" id="p-count" min="400" max="20000" step="200" value="10000">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>草の高さ (Height)</span><span class="val" id="val-height">1.35</span></div>
+        <input type="range" id="p-height" min="0.4" max="2.8" step="0.05" value="1.35">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>高さのばらつき (Height Variation)</span><span class="val" id="val-heightVar">0.45</span></div>
+        <input type="range" id="p-heightVar" min="0.0" max="1.2" step="0.05" value="0.45">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>草の太さ / 幅 (Width)</span><span class="val" id="val-width">0.22</span></div>
+        <input type="range" id="p-width" min="0.08" max="0.55" step="0.02" value="0.22">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>硬さ / 復元力 (Stiffness)</span><span class="val" id="val-stiff">0.05</span></div>
+        <input type="range" id="p-stiff" min="0.02" max="0.35" step="0.01" value="0.05">
+      </div>
+    </div>
+
+    <div class="param-group" id="tab-wind">
+      <h2>風・3Dカメラ (Wind & Camera)</h2>
+      <div class="param">
+        <div class="param-header"><span>基本風速 (Base Wind)</span><span class="val" id="val-wind">1.1</span></div>
+        <input type="range" id="p-wind" min="-3.0" max="3.0" step="0.1" value="1.1">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>突風の強さ (Gust Strength)</span><span class="val" id="val-gust">1.7</span></div>
+        <input type="range" id="p-gust" min="0.0" max="4.5" step="0.1" value="1.7">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>風のうねり波長 (Wave Scale)</span><span class="val" id="val-freq">0.26</span></div>
+        <input type="range" id="p-freq" min="0.08" max="0.65" step="0.02" value="0.26">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>風の移動速度 (Wind Speed)</span><span class="val" id="val-speed">2.4</span></div>
+        <input type="range" id="p-speed" min="0.0" max="6.0" step="0.1" value="2.4">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>空気遠近法 (Distance Fog)</span><span class="val" id="val-fog">0.55</span></div>
+        <input type="range" id="p-fog" min="0.0" max="1.0" step="0.05" value="0.55">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>3Dタッチ干渉半径 (Radius)</span><span class="val" id="val-radius">2.6</span></div>
+        <input type="range" id="p-radius" min="0.0" max="6.0" step="0.2" value="2.6">
+      </div>
+      <div class="btn-row">
+        <button id="btn-gust">突風を起こす</button>
+        <button id="btn-reset">初期値に戻す</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 256;
+  const H = 192;
+  const HALF_W = W * 0.5;
+  const HALF_H = H * 0.5;
+  const FOV_SCALE = 155.0;
+  const NEAR_CLIP = 0.45;
+  const FAR_CLIP = 28.0;
+  const FIELD_RADIUS = 17.5;
+
+  const canvas = document.getElementById('simCanvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const imgData = ctx.createImageData(W, H);
+  const buf32 = new Uint32Array(imgData.data.buffer);
+  const zBuf = new Float32Array(W * H);
+
+  const BAYER4 = new Uint8Array([
+     0,  8,  2, 10,
+    12,  4, 14,  6,
+     3, 11,  1,  9,
+    15,  7, 13,  5
+  ]);
+
+  const TIC80_PALETTE = [
+    [26, 28, 44], [93, 39, 93], [177, 62, 83], [239, 125, 87],
+    [255, 205, 117], [167, 240, 112], [56, 183, 100], [37, 113, 121],
+    [41, 54, 111], [59, 93, 201], [65, 166, 246], [115, 239, 247],
+    [244, 244, 244], [148, 176, 194], [86, 108, 134], [51, 60, 87]
+  ];
+
+  const S8_R = [0, 36, 73, 109, 146, 182, 219, 255];
+  const S8_G = [0, 36, 73, 109, 146, 182, 219, 255];
+  const S8_B = [0, 85, 170, 255];
+
+  const defaults = {
+    meshMode: 'polygon',
+    shadeMode: 'phong_rim',
+    displayMode: 'full',
+    palette: 'hyrule',
+    shade: 0.85,
+    dither: true,
+    edge: false,
+    count: 10000,
+    height: 1.35,
+    width: 0.22,
+    stiff: 0.05,
+    heightVar: 0.45,
+    wind: 1.1,
+    gust: 1.7,
+    freq: 0.26,
+    speed: 2.4,
+    fog: 0.55,
+    radius: 2.6
+  };
+  const params = { ...defaults };
+
+  const palettes = {
+    hyrule: {
+      skyTop: [62, 138, 214],
+      skyBottom: [198, 232, 246],
+      mountainFar: [112, 152, 178],
+      mountainNear: [74, 126, 104],
+      groundNear: [68, 118, 34],
+      groundFar: [114, 164, 62],
+      groundGrid: [54, 96, 26],
+      fogColor: [186, 220, 198],
+      rootRGB: [22, 54, 14],
+      midRGB: [64, 136, 34],
+      tipRGB: [158, 224, 64],
+      highlightRGB: [232, 252, 134]
+    },
+    autumn: {
+      skyTop: [62, 100, 158],
+      skyBottom: [242, 210, 152],
+      mountainFar: [150, 130, 114],
+      mountainNear: [116, 90, 64],
+      groundNear: [118, 82, 28],
+      groundFar: [176, 132, 54],
+      groundGrid: [96, 64, 20],
+      fogColor: [232, 202, 155],
+      rootRGB: [52, 28, 8],
+      midRGB: [150, 96, 24],
+      tipRGB: [238, 182, 54],
+      highlightRGB: [255, 234, 132]
+    },
+    twilight: {
+      skyTop: [24, 34, 64],
+      skyBottom: [218, 118, 96],
+      mountainFar: [66, 60, 86],
+      mountainNear: [42, 46, 64],
+      groundNear: [34, 58, 42],
+      groundFar: [68, 98, 76],
+      groundGrid: [26, 46, 32],
+      fogColor: [164, 124, 134],
+      rootRGB: [12, 28, 20],
+      midRGB: [44, 96, 60],
+      tipRGB: [112, 178, 118],
+      highlightRGB: [216, 228, 150]
+    }
+  };
+
+  let camYaw = 0.0;
+  let camPitch = 0.24;
+  let camPosX = 0.0;
+  let camPosY = 2.7;
+  let camPosZ = -5.5;
+
+  let forwardX = 0, forwardY = 0, forwardZ = 1;
+  let rightX = 1, rightY = 0, rightZ = 0;
+  let upX = 0, upY = 1, upZ = 0;
+
+  let pointerWorld = null;
+  let pointerWorldVelX = 0;
+  let pointerWorldVelZ = 0;
+
+  let blades = [];
+  let extraGust = 0;
+  let swipeWindX = 0;
+  let swipeWindZ = 0;
+
+  const pointers = new Map();
+  let twoFingerPrevCenter = null;
+
+  const sunLen = Math.hypot(0.55, 0.75, -0.36);
+  const SUN_X = 0.55 / sunLen;
+  const SUN_Y = 0.75 / sunLen;
+  const SUN_Z = -0.36 / sunLen;
+
+  function updateCameraBasis() {
+    const cy = Math.cos(camYaw);
+    const sy = Math.sin(camYaw);
+    const cp = Math.cos(camPitch);
+    const sp = Math.sin(camPitch);
+
+    const orbitDist = 6.2;
+    camPosX = -sy * cp * orbitDist;
+    camPosY = 1.25 + sp * orbitDist;
+    if (camPosY < 0.65) camPosY = 0.65;
+    camPosZ = -cy * cp * orbitDist;
+
+    forwardX = sy * cp;
+    forwardY = -sp;
+    forwardZ = cy * cp;
+
+    rightX = cy;
+    rightY = 0;
+    rightZ = -sy;
+
+    upX = forwardY * rightZ - forwardZ * rightY;
+    upY = forwardZ * rightX - forwardX * rightZ;
+    upZ = forwardX * rightY - forwardY * rightX;
+  }
+
+  function packABGR(r, g, b) {
+    const rc = r < 0 ? 0 : (r > 255 ? 255 : (r + 0.5) | 0);
+    const gc = g < 0 ? 0 : (g > 255 ? 255 : (g + 0.5) | 0);
+    const bc = b < 0 ? 0 : (b > 255 ? 255 : (b + 0.5) | 0);
+    return (255 << 24) | (bc << 16) | (gc << 8) | rc;
+  }
+
+  function quantizePixel(r, g, b, x, y) {
+    const mode = params.displayMode;
+    if (mode === 'full') {
+      return packABGR(r, g, b);
+    }
+
+    const d = params.dither ? (BAYER4[((y & 3) << 2) | (x & 3)] - 7.5) : 0;
+
+    if (mode === 'screen8') {
+      const dr = Math.max(0, Math.min(255, r + d * 2.2));
+      const dg = Math.max(0, Math.min(255, g + d * 2.2));
+      const db = Math.max(0, Math.min(255, b + d * 5.0));
+      const ri = (dr * 7 / 255 + 0.5) | 0;
+      const gi = (dg * 7 / 255 + 0.5) | 0;
+      const bi = (db * 3 / 255 + 0.5) | 0;
+      return packABGR(S8_R[ri], S8_G[gi], S8_B[bi]);
+    }
+
+    if (mode === 'tic80') {
+      const dr = Math.max(0, Math.min(255, r + d * 3.4));
+      const dg = Math.max(0, Math.min(255, g + d * 3.4));
+      const db = Math.max(0, Math.min(255, b + d * 3.4));
+      let bestDist = 1e9;
+      let bestIdx = 0;
+      for (let i = 0; i < 16; i++) {
+        const pr = TIC80_PALETTE[i][0];
+        const pg = TIC80_PALETTE[i][1];
+        const pb = TIC80_PALETTE[i][2];
+        const diffR = dr - pr;
+        const diffG = dg - pg;
+        const diffB = db - pb;
+        const dist = diffR * diffR * 2 + diffG * diffG * 4 + diffB * diffB * 3;
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      const c = TIC80_PALETTE[bestIdx];
+      return packABGR(c[0], c[1], c[2]);
+    }
+
+    const dr = Math.max(0, Math.min(255, r + d * 0.9));
+    const dg = Math.max(0, Math.min(255, g + d * 0.9));
+    const db = Math.max(0, Math.min(255, b + d * 0.9));
+
+    const yVal = (db / 2 + dr / 4 + dg / 8);
+    const y5 = Math.max(0, Math.min(31, (yVal / 8 + 0.5) | 0));
+    const y8 = y5 * 8;
+    const j6 = Math.max(-32, Math.min(31, (((dr - y8) / 8) + 0.5) | 0));
+    const k6 = Math.max(-32, Math.min(31, (((dg - y8) / 8) + 0.5) | 0));
+
+    const outR = Math.max(0, Math.min(255, y8 + j6 * 8));
+    const outG = Math.max(0, Math.min(255, y8 + k6 * 8));
+    const outB = Math.max(0, Math.min(255, ((5 * y8 - 2 * j6 * 8 - k6 * 8) / 4) | 0));
+    return packABGR(outR, outG, outB);
+  }
+
+  function applyScreen12ChromaSubsampling(buffer) {
+    for (let y = 0; y < H; y++) {
+      const rowOffset = y * W;
+      for (let x = 0; x < W; x += 4) {
+        let sumJ = 0, sumK = 0;
+        const ys = [0, 0, 0, 0];
+        for (let i = 0; i < 4; i++) {
+          const c = buffer[rowOffset + x + i];
+          const r = c & 255;
+          const g = (c >> 8) & 255;
+          const b = (c >> 16) & 255;
+          const yv = (b * 0.5 + r * 0.25 + g * 0.125);
+          ys[i] = yv;
+          sumJ += (r - yv);
+          sumK += (g - yv);
+        }
+        const avgJ = ((sumJ / 32 + 0.5) | 0) * 8;
+        const avgK = ((sumK / 32 + 0.5) | 0) * 8;
+        for (let i = 0; i < 4; i++) {
+          const y5 = Math.max(0, Math.min(31, (ys[i] / 8 + 0.5) | 0)) * 8;
+          const nr = Math.max(0, Math.min(255, y5 + avgJ));
+          const ng = Math.max(0, Math.min(255, y5 + avgK));
+          const nb = Math.max(0, Math.min(255, ((5 * y5 - 2 * avgJ - avgK) / 4) | 0));
+          buffer[rowOffset + x + i] = packABGR(nr, ng, nb);
+        }
+      }
+    }
+  }
+
+  function renderSkyAndGround3D(pal, fogAmount) {
+    const invFov = 1.0 / FOV_SCALE;
+
+    for (let py = 0; py < H; py++) {
+      const sy = (HALF_H - py) * invFov;
+      const rowOff = py * W;
+
+      const baseDirX = forwardX + upX * sy;
+      const baseDirY = forwardY + upY * sy;
+      const baseDirZ = forwardZ + upZ * sy;
+
+      const stepX = rightX * invFov;
+      const stepY = rightY * invFov;
+      const stepZ = rightZ * invFov;
+
+      let dirX = baseDirX - HALF_W * stepX;
+      let dirY = baseDirY - HALF_W * stepY;
+      let dirZ = baseDirZ - HALF_W * stepZ;
+
+      for (let px = 0; px < W; px++) {
+        const idx = rowOff + px;
+
+        if (dirY < -0.002) {
+          const t = -camPosY / dirY;
+          if (t > 0.0 && t < FAR_CLIP * 1.8) {
+            const wx = camPosX + dirX * t;
+            const wz = camPosZ + dirZ * t;
+            const invLen = 1.0 / Math.hypot(dirX, dirY, dirZ);
+            const vz = t * (dirX * forwardX + dirY * forwardY + dirZ * forwardZ) * invLen;
+
+            const distRatio = Math.min(1.0, vz / FAR_CLIP);
+            const tile = (Math.floor(wx * 0.8) + Math.floor(wz * 0.8)) & 1;
+            const patch = Math.sin(wx * 0.45) * Math.cos(wz * 0.45) * 0.5 + 0.5;
+
+            let gr = pal.groundNear[0] + (pal.groundFar[0] - pal.groundNear[0]) * patch;
+            let gg = pal.groundNear[1] + (pal.groundFar[1] - pal.groundNear[1]) * patch;
+            let gb = pal.groundNear[2] + (pal.groundFar[2] - pal.groundNear[2]) * patch;
+
+            if (tile === 0) {
+              gr = gr * 0.90 + pal.groundGrid[0] * 0.10;
+              gg = gg * 0.90 + pal.groundGrid[1] * 0.10;
+              gb = gb * 0.90 + pal.groundGrid[2] * 0.10;
+            }
+
+            const fog = Math.pow(distRatio, 1.75) * fogAmount * 0.85;
+            gr += (pal.fogColor[0] - gr) * fog;
+            gg += (pal.fogColor[1] - gg) * fog;
+            gb += (pal.fogColor[2] - gb) * fog;
+
+            buf32[idx] = quantizePixel(gr, gg, gb, px, py);
+            zBuf[idx] = vz;
+
+            dirX += stepX;
+            dirY += stepY;
+            dirZ += stepZ;
+            continue;
+          }
+        }
+
+        const invLen = 1.0 / Math.hypot(dirX, dirY, dirZ);
+        const ny = dirY * invLen;
+        const az = Math.atan2(dirX, dirZ);
+
+        let sr, sg, sb;
+        if (ny >= 0) {
+          const skyT = Math.min(1.0, Math.pow(ny, 0.55));
+          sr = pal.skyBottom[0] + (pal.skyTop[0] - pal.skyBottom[0]) * skyT;
+          sg = pal.skyBottom[1] + (pal.skyTop[1] - pal.skyBottom[1]) * skyT;
+          sb = pal.skyBottom[2] + (pal.skyTop[2] - pal.skyBottom[2]) * skyT;
+
+          const farH = Math.sin(az * 4.0 + 1.2) * 0.065 + Math.cos(az * 9.0) * 0.025 + 0.095;
+          const nearH = Math.sin(az * 6.0 - 0.5) * 0.04 + Math.cos(az * 13.0) * 0.018 + 0.05;
+          if (ny < nearH) {
+            sr = pal.mountainNear[0]; sg = pal.mountainNear[1]; sb = pal.mountainNear[2];
+          } else if (ny < farH) {
+            sr = pal.mountainFar[0]; sg = pal.mountainFar[1]; sb = pal.mountainFar[2];
+          }
+        } else {
+          sr = pal.fogColor[0];
+          sg = pal.fogColor[1];
+          sb = pal.fogColor[2];
+        }
+
+        buf32[idx] = quantizePixel(sr, sg, sb, px, py);
+        zBuf[idx] = 1e6;
+
+        dirX += stepX;
+        dirY += stepY;
+        dirZ += stepZ;
+      }
+    }
+  }
+
+  function screenToGround3D(sx, sy) {
+    const u = (sx - HALF_W) / FOV_SCALE;
+    const v = (HALF_H - sy) / FOV_SCALE;
+    const dx = forwardX + rightX * u + upX * v;
+    const dy = forwardY + rightY * u + upY * v;
+    const dz = forwardZ + rightZ * u + upZ * v;
+
+    if (dy >= -0.02) return null;
+    const t = -camPosY / dy;
+    if (t < 0 || t > FAR_CLIP * 1.4) return null;
+    return {
+      x: camPosX + dx * t,
+      z: camPosZ + dz * t
+    };
+  }
+
+  function worldToCamera(wx, wy, wz, out) {
+    const rx = wx - camPosX;
+    const ry = wy - camPosY;
+    const rz = wz - camPosZ;
+    out.x = rx * rightX + ry * rightY + rz * rightZ;
+    out.y = rx * upX + ry * upY + rz * upZ;
+    out.z = rx * forwardX + ry * forwardY + rz * forwardZ;
+  }
+
+  // 法線補間・スペキュラ／リム／AO対応の3D三角形ラスタライザ
+  function drawTriangle3DShaded(v0, v1, v2, c0, c1, c2, edgeTint) {
+    if (v0.z < NEAR_CLIP && v1.z < NEAR_CLIP && v2.z < NEAR_CLIP) return;
+    if (v0.z > FAR_CLIP && v1.z > FAR_CLIP && v2.z > FAR_CLIP) return;
+
+    const z0 = Math.max(NEAR_CLIP, v0.z);
+    const z1 = Math.max(NEAR_CLIP, v1.z);
+    const z2 = Math.max(NEAR_CLIP, v2.z);
+
+    const invZ0 = 1.0 / z0;
+    const invZ1 = 1.0 / z1;
+    const invZ2 = 1.0 / z2;
+
+    const x0 = HALF_W + v0.x * FOV_SCALE * invZ0;
+    const y0 = HALF_H - v0.y * FOV_SCALE * invZ0;
+    const x1 = HALF_W + v1.x * FOV_SCALE * invZ1;
+    const y1 = HALF_H - v1.y * FOV_SCALE * invZ1;
+    const x2 = HALF_W + v2.x * FOV_SCALE * invZ2;
+    const y2 = HALF_H - v2.y * FOV_SCALE * invZ2;
+
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+    const maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+    const maxY = Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2)));
+    if (minX > maxX || minY > maxY) return;
+
+    const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+    if (Math.abs(area) < 0.02) return;
+    const invArea = 1.0 / area;
+
+    // 頂点ごとのパースペクティブ補正用プリマルチプライ色（RGB * invZ）
+    const r0z = c0.r * invZ0, g0z = c0.g * invZ0, b0z = c0.b * invZ0;
+    const r1z = c1.r * invZ1, g1z = c1.g * invZ1, b1z = c1.b * invZ1;
+    const r2z = c2.r * invZ2, g2z = c2.g * invZ2, b2z = c2.b * invZ2;
+
+    for (let py = minY; py <= maxY; py++) {
+      const pcy = py + 0.5;
+      const rowOff = py * W;
+
+      for (let px = minX; px <= maxX; px++) {
+        const pcx = px + 0.5;
+
+        const w0 = ((x1 - pcx) * (y2 - pcy) - (y1 - pcy) * (x2 - pcx)) * invArea;
+        const w1 = ((x2 - pcx) * (y0 - pcy) - (y2 - pcy) * (x0 - pcx)) * invArea;
+        const w2 = 1.0 - w0 - w1;
+
+        if (w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001) {
+          const invZ = w0 * invZ0 + w1 * invZ1 + w2 * invZ2;
+          const depth = 1.0 / invZ;
+          const idx = rowOff + px;
+
+          if (depth < zBuf[idx]) {
+            zBuf[idx] = depth;
+            let pr = (w0 * r0z + w1 * r1z + w2 * r2z) * depth;
+            let pg = (w0 * g0z + w1 * g1z + w2 * g2z) * depth;
+            let pb = (w0 * b0z + w1 * b1z + w2 * b2z) * depth;
+
+            if (edgeTint && (w0 < 0.07 || w1 < 0.07 || w2 < 0.07)) {
+              pr *= 0.72;
+              pg *= 0.72;
+              pb *= 0.72;
+            }
+            buf32[idx] = quantizePixel(pr, pg, pb, px, py);
+          }
+        }
+      }
+    }
+  }
+
+  // ベジェスプライト描画（2次ベジェ曲線に沿って幅をテーパーさせながらZバッファ付きで描く）
+  function drawBezierSprite3D(b, pal, baseH, baseW, heightVar, localGust, fogAmount, shadeContrast, edgeTint) {
+    const rx = b.wx - camPosX;
+    const ry = -camPosY;
+    const rz = b.wz - camPosZ;
+    const rootCamZ = rx * forwardX + ry * forwardY + rz * forwardZ;
+    if (rootCamZ < NEAR_CLIP - 0.5 || rootCamZ > FAR_CLIP) return;
+
+    const rootCamX = rx * rightX + rz * rightZ;
+    if (Math.abs(rootCamX) > rootCamZ * 1.35 + 1.5) return;
+
+    const h = Math.max(0.08, baseH * (1.0 + b.heightOffset * heightVar));
+    const w = baseW * b.widthRand;
+
+    const bendMagSq = b.bendX * b.bendX + b.bendZ * b.bendZ;
+    const bendFactor = Math.min(0.85, bendMagSq * 0.45);
+    const yScale = Math.sqrt(Math.max(0.22, 1.0 - bendFactor));
+
+    // 2次ベジェ曲線の制御点（P0: 根元, P1: 制御点, P2: 穂先）
+    const p0x = b.wx, p0y = 0.0, p0z = b.wz;
+    const p1x = b.wx + b.bendX * h * 0.45;
+    const p1y = h * 0.58 * yScale;
+    const p1z = b.wz + b.bendZ * h * 0.45;
+    const p2x = b.wx + b.bendX * h;
+    const p2y = h * yScale;
+    const p2z = b.wz + b.bendZ * h;
+
+    const fogFactor = Math.pow(Math.max(0, Math.min(1, rootCamZ / FAR_CLIP)), 2.15) * fogAmount * 0.72;
+    const sunSheen = Math.min(1.0, Math.max(0.0, (b.bendX * SUN_X + b.bendZ * SUN_Z) * 0.6 + localGust * 0.25 + b.tint * 0.2));
+    const bladeJitter = 0.88 + b.tint * 0.24;
+
+    // 6セグメントのベジェスプライトリボンをZバッファへ描画
+    const segments = 6;
+    let prevCx = 0, prevCy = 0, prevCz = 0, prevHalfW = 0;
+
+    for (let s = 0; s <= segments; s++) {
+      const t = s / segments;
+      const omt = 1.0 - t;
+      const wx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
+      const wy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
+      const wz = omt * omt * p0z + 2 * omt * t * p1z + t * t * p2z;
+
+      const vx = wx - camPosX;
+      const vy = wy - camPosY;
+      const vz = wz - camPosZ;
+      const cz = vx * forwardX + vy * forwardY + vz * forwardZ;
+      if (cz < NEAR_CLIP) continue;
+
+      const cx = HALF_W + (vx * rightX + vy * rightY + vz * rightZ) * FOV_SCALE / cz;
+      const cy = HALF_H - (vx * upX + vy * upY + vz * upZ) * FOV_SCALE / cz;
+      const halfW = Math.max(0.4, (w * 0.5 * Math.pow(omt, 0.72) * FOV_SCALE) / cz);
+
+      if (s > 0 && prevCz >= NEAR_CLIP) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(cx - prevCx, cy - prevCy) * 1.2));
+        for (let k = 0; k <= steps; k++) {
+          const u = k / steps;
+          const x = prevCx + (cx - prevCx) * u;
+          const y = prevCy + (cy - prevCy) * u;
+          const d = prevCz + (cz - prevCz) * u;
+          const hw = prevHalfW + (halfW - prevHalfW) * u;
+          const segT = ((s - 1) + u) / segments;
+
+          // 根元→穂先のグラデーションとベジェ曲線の陰影
+          let br, bg, bb;
+          if (segT < 0.45) {
+            const lt = segT / 0.45;
+            br = pal.rootRGB[0] + (pal.midRGB[0] - pal.rootRGB[0]) * lt;
+            bg = pal.rootRGB[1] + (pal.midRGB[1] - pal.rootRGB[1]) * lt;
+            bb = pal.rootRGB[2] + (pal.midRGB[2] - pal.rootRGB[2]) * lt;
+          } else {
+            const lt = (segT - 0.45) / 0.55;
+            br = pal.midRGB[0] + (pal.tipRGB[0] - pal.midRGB[0]) * lt;
+            bg = pal.midRGB[1] + (pal.tipRGB[1] - pal.midRGB[1]) * lt;
+            bb = pal.midRGB[2] + (pal.tipRGB[2] - pal.midRGB[2]) * lt;
+          }
+
+          const tipHi = sunSheen * (0.2 + segT * 0.8) * 0.6;
+          br += (pal.highlightRGB[0] - br) * tipHi;
+          bg += (pal.highlightRGB[1] - bg) * tipHi;
+          bb += (pal.highlightRGB[2] - bb) * tipHi;
+
+          br *= bladeJitter;
+          bg *= bladeJitter;
+          bb *= bladeJitter;
+
+          br += (pal.fogColor[0] - br) * fogFactor;
+          bg += (pal.fogColor[1] - bg) * fogFactor;
+          bb += (pal.fogColor[2] - bb) * fogFactor;
+
+          const py = Math.round(y);
+          if (py < 0 || py >= H) continue;
+          const x0 = Math.max(0, Math.ceil(x - hw));
+          const x1 = Math.min(W - 1, Math.floor(x + hw));
+          const rowOff = py * W;
+
+          for (let px = x0; px <= x1; px++) {
+            const idx = rowOff + px;
+            if (d < zBuf[idx]) {
+              zBuf[idx] = d;
+              const edgeDist = hw > 0.1 ? Math.abs(px - x) / hw : 0;
+              const curveShade = 1.0 + (1.0 - edgeDist * edgeDist) * 0.22 * shadeContrast - edgeDist * 0.25 * shadeContrast;
+              const isEdge = edgeTint && edgeDist > 0.82;
+              const mul = isEdge ? curveShade * 0.72 : curveShade;
+              buf32[idx] = quantizePixel(br * mul, bg * mul, bb * mul, px, py);
+            }
+          }
+        }
+      }
+
+      prevCx = cx;
+      prevCy = cy;
+      prevCz = cz;
+      prevHalfW = halfW;
+    }
+  }
+
+  function pseudoNoise3D(x, z, t) {
+    const n1 = Math.sin(x * 1.1 + t) * Math.cos(z * 0.9 + t * 0.75);
+    const n2 = Math.sin((x + z) * 0.7 - t * 1.3) * 0.5;
+    const n3 = Math.cos(x * 2.2 - z * 1.4 - t * 1.8) * 0.25;
+    return (n1 + n2 + n3) / 1.75;
+  }
+
+  // ワールド空間の固定座標に草を配置する（カメラ回転時に画面へ張り付かないようにする）
+  // 半径約22mの円盤（中心付近はやや高密度）に敷き詰め、どの方向へカメラを回しても視界一面が草になるようにする
+  function initBlades() {
+    updateCameraBasis();
+    const count = params.count;
+    blades = new Array(count);
+
+    const maxRadius = 24.0;
+    const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
+
+    for (let i = 0; i < count; i++) {
+      // 面積に対して均等な密度になるよう sqrt(t) (pow 0.50) で配置し、周辺や奥でもスカスカにならないようにする
+      const t = (i + 0.5) / count;
+      const jitterR = ((i * 73) % 17) / 17.0 - 0.5;
+      const r = Math.sqrt(Math.max(0.0005, Math.min(1.0, t + jitterR * (0.55 / Math.sqrt(count))))) * maxRadius;
+      const theta = i * goldenAngle + Math.sin(i * 12.9898) * 0.18;
+
+      const wx = Math.cos(theta) * r;
+      const wz = Math.sin(theta) * r;
+      const yaw = Math.random() * Math.PI * 2;
+
+      blades[i] = {
+        wx,
+        wz,
+        cosYaw: Math.cos(yaw),
+        sinYaw: Math.sin(yaw),
+        heightOffset: Math.random() * 2.0 - 1.0,
+        widthRand: 0.78 + Math.random() * 0.52,
+        leanX: (Math.random() - 0.5) * 0.22,
+        leanZ: (Math.random() - 0.5) * 0.22,
+        bendX: 0,
+        bendZ: 0,
+        velX: 0,
+        velZ: 0,
+        phase: Math.random() * Math.PI * 2,
+        tint: Math.random()
+      };
+    }
+  }
+
+  function updateAngleBadges() {
+    const yawDeg = Math.round(((camYaw * 180) / Math.PI) % 360);
+    const pitchDeg = Math.round((camPitch * 180) / Math.PI);
+    const yEl = document.getElementById('yawDisplay');
+    const pEl = document.getElementById('pitchDisplay');
+    if (yEl) yEl.textContent = `${yawDeg >= 0 ? '+' : ''}${yawDeg}°`;
+    if (pEl) pEl.textContent = `${pitchDeg >= 0 ? '+' : ''}${pitchDeg}°`;
+  }
+
+  function screenToCanvas(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: -9999, y: -9999 };
+    const x = ((clientX - rect.left) / rect.width) * W;
+    const y = ((clientY - rect.top) / rect.height) * H;
+    return { x, y };
+  }
+
+  function getTwoFingerCenter() {
+    if (pointers.size < 2) return null;
+    const it = pointers.values();
+    const p1 = it.next().value;
+    const p2 = it.next().value;
+    return {
+      x: (p1.x + p2.x) * 0.5,
+      y: (p1.y + p2.y) * 0.5
+    };
+  }
+
+  function rotateCamera(deltaYaw, deltaPitch) {
+    camYaw += deltaYaw;
+    camPitch = Math.max(-0.22, Math.min(1.18, camPitch + deltaPitch));
+    updateAngleBadges();
+  }
+
+  function updatePointer(e) {
+    const pt = screenToCanvas(e.clientX, e.clientY);
+    const prev = pointers.get(e.pointerId);
+    let vx = 0, vy = 0;
+    if (prev) {
+      vx = pt.x - prev.x;
+      vy = pt.y - prev.y;
+    }
+    pointers.set(e.pointerId, { x: pt.x, y: pt.y, vx, vy });
+
+    if (pointers.size >= 2) {
+      pointerWorld = null;
+      const center = getTwoFingerCenter();
+      if (twoFingerPrevCenter && center) {
+        const dx = center.x - twoFingerPrevCenter.x;
+        const dy = center.y - twoFingerPrevCenter.y;
+        rotateCamera(-dx * 0.015, dy * 0.012);
+      }
+      twoFingerPrevCenter = center;
+    } else {
+      twoFingerPrevCenter = null;
+      if (e.pointerType === 'mouse' && e.shiftKey && prev) {
+        pointerWorld = null;
+        rotateCamera(-vx * 0.013, vy * 0.011);
+      } else {
+        const hit = screenToGround3D(pt.x, pt.y);
+        if (hit && pointerWorld) {
+          pointerWorldVelX = Math.max(-1.5, Math.min(1.5, (hit.x - pointerWorld.x) * 2.5));
+          pointerWorldVelZ = Math.max(-1.5, Math.min(1.5, (hit.z - pointerWorld.z) * 2.5));
+          swipeWindX = Math.max(-2.0, Math.min(2.0, swipeWindX + pointerWorldVelX * 0.12));
+          swipeWindZ = Math.max(-2.0, Math.min(2.0, swipeWindZ + pointerWorldVelZ * 0.12));
+        } else {
+          pointerWorldVelX = 0;
+          pointerWorldVelZ = 0;
+        }
+        pointerWorld = hit;
+      }
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    updatePointer(e);
+    if (pointers.size >= 2) {
+      twoFingerPrevCenter = getTwoFingerCenter();
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      const pt = screenToCanvas(e.clientX, e.clientY);
+      const hit = screenToGround3D(pt.x, pt.y);
+      if (hit && pointerWorld) {
+        pointerWorldVelX = Math.max(-1.5, Math.min(1.5, (hit.x - pointerWorld.x) * 2.5));
+        pointerWorldVelZ = Math.max(-1.5, Math.min(1.5, (hit.z - pointerWorld.z) * 2.5));
+      } else {
+        pointerWorldVelX = 0;
+        pointerWorldVelZ = 0;
+      }
+      pointerWorld = hit;
+    } else if (pointers.has(e.pointerId)) {
+      updatePointer(e);
+    }
+  });
+
+  function removePointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size >= 2) {
+      twoFingerPrevCenter = getTwoFingerCenter();
+    } else {
+      twoFingerPrevCenter = null;
+      if (pointers.size === 0) {
+        pointerWorld = null;
+        pointerWorldVelX = 0;
+        pointerWorldVelZ = 0;
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', removePointer);
+  canvas.addEventListener('pointercancel', removePointer);
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') {
+      pointers.delete(e.pointerId);
+      twoFingerPrevCenter = null;
+      pointerWorld = null;
+    }
+  });
+
+  function setupMobileUI() {
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const groups = document.querySelectorAll('.param-group');
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        groups.forEach(g => g.classList.remove('active-tab'));
+        btn.classList.add('active');
+        const target = document.getElementById(btn.dataset.target);
+        if (target) target.classList.add('active-tab');
+      });
+    });
+
+    const controls = document.getElementById('controls');
+    const handle = document.getElementById('drawer-handle');
+    let touchStartY = 0;
+
+    handle.addEventListener('click', () => controls.classList.toggle('collapsed'));
+    handle.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches[0]) touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    handle.addEventListener('touchend', (e) => {
+      if (e.changedTouches && e.changedTouches[0]) {
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (dy > 20) controls.classList.add('collapsed');
+        else if (dy < -20) controls.classList.remove('collapsed');
+      }
+    }, { passive: true });
+  }
+
+  function updateBadges() {
+    const modeNames = {
+      full: 'Full Color',
+      screen12: 'MSX2+ SCREEN 12',
+      screen8: 'MSX2 SCREEN 8',
+      tic80: 'TIC-80 16-Color'
+    };
+    const meshNames = {
+      polygon: 'Polygon',
+      bezier: 'Bezier Sprite'
+    };
+    const shadeNames = {
+      phong_rim: 'Phong + Rim',
+      smooth_phong: 'Smooth Phong',
+      flat: 'Flat Faceted'
+    };
+    const mEl = document.getElementById('modeBadge');
+    const msEl = document.getElementById('meshBadge');
+    const shEl = document.getElementById('shadeBadge');
+    if (mEl) mEl.textContent = modeNames[params.displayMode];
+    if (msEl) msEl.textContent = meshNames[params.meshMode];
+    if (shEl) shEl.textContent = shadeNames[params.shadeMode];
+  }
+
+  function bindUI() {
+    const bindings = [
+      ['p-shade', 'val-shade', 'shade', v => parseFloat(v)],
+      ['p-count', 'val-count', 'count', v => parseInt(v, 10), () => initBlades()],
+      ['p-height', 'val-height', 'height', v => parseFloat(v)],
+      ['p-heightVar', 'val-heightVar', 'heightVar', v => parseFloat(v)],
+      ['p-width', 'val-width', 'width', v => parseFloat(v)],
+      ['p-stiff', 'val-stiff', 'stiff', v => parseFloat(v)],
+      ['p-wind', 'val-wind', 'wind', v => parseFloat(v)],
+      ['p-gust', 'val-gust', 'gust', v => parseFloat(v)],
+      ['p-freq', 'val-freq', 'freq', v => parseFloat(v)],
+      ['p-speed', 'val-speed', 'speed', v => parseFloat(v)],
+      ['p-fog', 'val-fog', 'fog', v => parseFloat(v)],
+      ['p-radius', 'val-radius', 'radius', v => parseFloat(v)]
+    ];
+
+    bindings.forEach(([inputId, valId, key, parser, onChange]) => {
+      const el = document.getElementById(inputId);
+      const valEl = document.getElementById(valId);
+      el.addEventListener('input', () => {
+        const parsed = parser(el.value);
+        params[key] = parsed;
+        valEl.textContent = parsed;
+        if (onChange) onChange();
+      });
+    });
+
+    document.getElementById('p-meshMode').addEventListener('change', (e) => {
+      params.meshMode = e.target.value;
+      updateBadges();
+    });
+
+    document.getElementById('p-shadeMode').addEventListener('change', (e) => {
+      params.shadeMode = e.target.value;
+      updateBadges();
+    });
+
+    document.getElementById('p-displayMode').addEventListener('change', (e) => {
+      params.displayMode = e.target.value;
+      updateBadges();
+    });
+
+    document.getElementById('p-palette').addEventListener('change', (e) => {
+      params.palette = e.target.value;
+    });
+
+    document.getElementById('p-dither').addEventListener('change', (e) => {
+      params.dither = e.target.checked;
+    });
+
+    document.getElementById('p-edge').addEventListener('change', (e) => {
+      params.edge = e.target.checked;
+    });
+
+    document.getElementById('btn-gust').addEventListener('click', () => {
+      extraGust = 4.2;
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      Object.assign(params, defaults);
+      camYaw = 0.0;
+      camPitch = 0.24;
+      bindings.forEach(([inputId, valId, key]) => {
+        document.getElementById(inputId).value = params[key];
+        document.getElementById(valId).textContent = params[key];
+      });
+      document.getElementById('p-meshMode').value = params.meshMode;
+      document.getElementById('p-shadeMode').value = params.shadeMode;
+      document.getElementById('p-displayMode').value = params.displayMode;
+      document.getElementById('p-palette').value = params.palette;
+      document.getElementById('p-dither').checked = params.dither;
+      document.getElementById('p-edge').checked = params.edge;
+      updateBadges();
+      updateAngleBadges();
+      initBlades();
+    });
+  }
+
+  const cvRootL = { x: 0, y: 0, z: 0 };
+  const cvRootR = { x: 0, y: 0, z: 0 };
+  const cvMidL = { x: 0, y: 0, z: 0 };
+  const cvMidR = { x: 0, y: 0, z: 0 };
+  const cvTip = { x: 0, y: 0, z: 0 };
+
+  const cRootL = { r: 0, g: 0, b: 0 };
+  const cRootR = { r: 0, g: 0, b: 0 };
+  const cMidL = { r: 0, g: 0, b: 0 };
+  const cMidR = { r: 0, g: 0, b: 0 };
+  const cTip = { r: 0, g: 0, b: 0 };
+
+  // 頂点ごとの3Dライティング計算（AO・拡散光・Blinn-Phongスペキュラ・リムライト）
+  function computeVertexShade(wx, wy, wz, nx, ny, nz, heightRatio, pal, fogFactor, bladeJitter, shadeMode, shadeContrast, localGust) {
+    // 根元付近のアンビエントオクルージョン（AO）
+    const ao = (shadeMode === 'flat') ? (0.72 + 0.28 * heightRatio) : (0.58 + 0.42 * Math.pow(heightRatio, 0.75));
+
+    // 葉の根元→穂先グラデーション
+    let br, bg, bb;
+    if (heightRatio < 0.45) {
+      const lt = heightRatio / 0.45;
+      br = pal.rootRGB[0] + (pal.midRGB[0] - pal.rootRGB[0]) * lt;
+      bg = pal.rootRGB[1] + (pal.midRGB[1] - pal.rootRGB[1]) * lt;
+      bb = pal.rootRGB[2] + (pal.midRGB[2] - pal.rootRGB[2]) * lt;
+    } else {
+      const lt = (heightRatio - 0.45) / 0.55;
+      br = pal.midRGB[0] + (pal.tipRGB[0] - pal.midRGB[0]) * lt;
+      bg = pal.midRGB[1] + (pal.tipRGB[1] - pal.midRGB[1]) * lt;
+      bb = pal.midRGB[2] + (pal.tipRGB[2] - pal.midRGB[2]) * lt;
+    }
+
+    // 両面拡散光＋空の環境光
+    const diff = Math.abs(nx * SUN_X + ny * SUN_Y + nz * SUN_Z);
+    const skyHemisphere = ny * 0.5 + 0.5;
+    const lightMul = ((1.0 - shadeContrast * 0.5) + (diff * 0.75 + skyHemisphere * 0.35) * shadeContrast) * ao;
+
+    let r = br * bladeJitter * lightMul;
+    let g = bg * bladeJitter * lightMul;
+    let b = bb * bladeJitter * lightMul;
+
+    if (shadeMode !== 'flat') {
+      // 視線方向ベクトル（ワールド空間）
+      let vx = camPosX - wx;
+      let vy = camPosY - wy;
+      let vz = camPosZ - wz;
+      const vLenSq = vx * vx + vy * vy + vz * vz;
+      const invVLen = vLenSq > 1e-6 ? 1.0 / Math.sqrt(vLenSq) : 1.0;
+      vx *= invVLen;
+      vy *= invVLen;
+      vz *= invVLen;
+
+      // Blinn-Phong スペキュラハイライト
+      let hx = SUN_X + vx;
+      let hy = SUN_Y + vy;
+      let hz = SUN_Z + vz;
+      const hLen = Math.hypot(hx, hy, hz) || 1.0;
+      hx /= hLen;
+      hy /= hLen;
+      hz /= hLen;
+
+      const ndoth = Math.abs(nx * hx + ny * hy + nz * hz);
+      const spec = Math.pow(ndoth, 14.0) * (0.35 + heightRatio * 0.65) * shadeContrast * 0.65;
+
+      // リムライト（逆光・斜め光で草の輪郭や穂先が透けて光る表現）
+      let rim = 0;
+      if (shadeMode === 'phong_rim') {
+        const ndotv = Math.abs(nx * vx + ny * vy + nz * vz);
+        rim = Math.pow(Math.max(0.0, 1.0 - ndotv), 2.6) * (0.25 + heightRatio * 0.75 + localGust * 0.25) * shadeContrast * 0.55;
+      }
+
+      const hiMix = Math.min(0.85, spec + rim);
+      r += (pal.highlightRGB[0] - r) * hiMix;
+      g += (pal.highlightRGB[1] - g) * hiMix;
+      b += (pal.highlightRGB[2] - b) * hiMix;
+    }
+
+    r += (pal.fogColor[0] - r) * fogFactor;
+    g += (pal.fogColor[1] - g) * fogFactor;
+    b += (pal.fogColor[2] - b) * fogFactor;
+
+    return { r, g, b };
+  }
+
+  function renderBladePolygon3D(b, pal, baseH, baseW, heightVar, localGust, fogAmount, shadeContrast, shadeMode, edgeTint) {
+    const rx = b.wx - camPosX;
+    const ry = -camPosY;
+    const rz = b.wz - camPosZ;
+    const rootCamZ = rx * forwardX + ry * forwardY + rz * forwardZ;
+    if (rootCamZ < NEAR_CLIP - 0.5 || rootCamZ > FAR_CLIP) return;
+
+    const rootCamX = rx * rightX + rz * rightZ;
+    if (Math.abs(rootCamX) > rootCamZ * 1.35 + 1.5) return;
+
+    const h = Math.max(0.08, baseH * (1.0 + b.heightOffset * heightVar));
+    // 遠景や周辺で画面上の幅が1px未満になって抜け落ちるのを防ぐため、距離に応じた最小ピクセル幅を下限保証する
+    const minWorldHalfW = (0.62 * rootCamZ) / FOV_SCALE;
+    const halfW0 = Math.max(baseW * b.widthRand * 0.5, minWorldHalfW);
+    const halfW1 = Math.max(halfW0 * 0.56, minWorldHalfW * 0.72);
+
+    const bendMagSq = b.bendX * b.bendX + b.bendZ * b.bendZ;
+    const bendFactor = Math.min(0.85, bendMagSq * 0.45);
+    const yScale = Math.sqrt(Math.max(0.22, 1.0 - bendFactor));
+
+    const midX = b.wx + b.bendX * h * 0.36;
+    const midY = h * 0.52 * yScale;
+    const midZ = b.wz + b.bendZ * h * 0.36;
+
+    const tipX = b.wx + b.bendX * h;
+    const tipY = h * yScale;
+    const tipZ = b.wz + b.bendZ * h;
+
+    const ox0 = b.cosYaw * halfW0;
+    const oz0 = b.sinYaw * halfW0;
+    const ox1 = b.cosYaw * halfW1;
+    const oz1 = b.sinYaw * halfW1;
+
+    const r0x = b.wx - ox0, r0z = b.wz - oz0;
+    const r1x = b.wx + ox0, r1z = b.wz + oz0;
+    const m0x = midX - ox1, m0z = midZ - oz1;
+    const m1x = midX + ox1, m1z = midZ + oz1;
+
+    worldToCamera(r0x, 0.0, r0z, cvRootL);
+    worldToCamera(r1x, 0.0, r1z, cvRootR);
+    worldToCamera(m0x, midY, m0z, cvMidL);
+    worldToCamera(m1x, midY, m1z, cvMidR);
+    worldToCamera(tipX, tipY, tipZ, cvTip);
+
+    // 葉の傾き＋横方向のふくらみ法線（Smooth Phongでは左右エッジをわずかに外向きに膨らませて立体感を強調）
+    const e1x = 2.0 * ox1;
+    const e1z = 2.0 * oz1;
+    const e2x = tipX - m0x;
+    const e2y = tipY - midY;
+    const e2z = tipZ - m0z;
+
+    let fnx = -e1z * e2y;
+    let fny = e1z * e2x - e1x * e2z;
+    let fnz = e1x * e2y;
+    const fnLen = Math.hypot(fnx, fny, fnz) || 1.0;
+    fnx /= fnLen;
+    fny /= fnLen;
+    fnz /= fnLen;
+
+    const fogFactor = Math.pow(Math.max(0, Math.min(1, rootCamZ / FAR_CLIP)), 2.15) * fogAmount * 0.72;
+    const bladeJitter = 0.88 + b.tint * 0.24;
+
+    if (shadeMode === 'flat') {
+      const cLow = computeVertexShade(b.wx, midY * 0.5, b.wz, fnx, fny, fnz, 0.28, pal, fogFactor, bladeJitter, 'flat', shadeContrast, localGust);
+      const cTop = computeVertexShade(midX, (midY + tipY) * 0.5, midZ, fnx, fny, fnz, 0.78, pal, fogFactor, bladeJitter, 'flat', shadeContrast, localGust);
+      drawTriangle3DShaded(cvRootL, cvRootR, cvMidR, cLow, cLow, cLow, edgeTint);
+      drawTriangle3DShaded(cvRootL, cvMidR, cvMidL, cLow, cLow, cLow, edgeTint);
+      drawTriangle3DShaded(cvMidL, cvMidR, cvTip, cTop, cTop, cTop, edgeTint);
+      return;
+    }
+
+    // Smooth / Phong+Rim: 各頂点に曲率を持たせた法線（葉の中央稜線〜左右エッジの丸み）を計算
+    const curveSpread = 0.42;
+    const lnx = fnx - b.cosYaw * curveSpread, lny = fny + 0.12, lnz = fnz - b.sinYaw * curveSpread;
+    const lLen = Math.hypot(lnx, lny, lnz) || 1.0;
+
+    const rnx = fnx + b.cosYaw * curveSpread, rny = fny + 0.12, rnz = fnz + b.sinYaw * curveSpread;
+    const rLen = Math.hypot(rnx, rny, rnz) || 1.0;
+
+    const tnx = fnx * 0.75 + b.bendX * 0.35;
+    const tny = Math.min(1.0, fny + 0.25);
+    const tnz = fnz * 0.75 + b.bendZ * 0.35;
+    const tLen = Math.hypot(tnx, tny, tnz) || 1.0;
+
+    const sRootL = computeVertexShade(r0x, 0.0, r0z, lnx / lLen, lny / lLen, lnz / lLen, 0.0, pal, fogFactor, bladeJitter, shadeMode, shadeContrast, localGust);
+    const sRootR = computeVertexShade(r1x, 0.0, r1z, rnx / rLen, rny / rLen, rnz / rLen, 0.0, pal, fogFactor, bladeJitter, shadeMode, shadeContrast, localGust);
+    const sMidL  = computeVertexShade(m0x, midY, m0z, lnx / lLen, lny / lLen, lnz / lLen, 0.52, pal, fogFactor, bladeJitter, shadeMode, shadeContrast, localGust);
+    const sMidR  = computeVertexShade(m1x, midY, m1z, rnx / rLen, rny / rLen, rnz / rLen, 0.52, pal, fogFactor, bladeJitter, shadeMode, shadeContrast, localGust);
+    const sTip   = computeVertexShade(tipX, tipY, tipZ, tnx / tLen, tny / tLen, tnz / tLen, 1.0, pal, fogFactor, bladeJitter, shadeMode, shadeContrast, localGust);
+
+    cRootL.r = sRootL.r; cRootL.g = sRootL.g; cRootL.b = sRootL.b;
+    cRootR.r = sRootR.r; cRootR.g = sRootR.g; cRootR.b = sRootR.b;
+    cMidL.r  = sMidL.r;  cMidL.g  = sMidL.g;  cMidL.b  = sMidL.b;
+    cMidR.r  = sMidR.r;  cMidR.g  = sMidR.g;  cMidR.b  = sMidR.b;
+    cTip.r   = sTip.r;   cTip.g   = sTip.g;   cTip.b   = sTip.b;
+
+    const cMidAvg = {
+      r: (sMidL.r + sMidR.r) * 0.5,
+      g: (sMidL.g + sMidR.g) * 0.5,
+      b: (sMidL.b + sMidR.b) * 0.5
+    };
+
+    drawTriangle3DShaded(cvRootL, cvRootR, cvMidR, cRootL, cRootR, cMidR, edgeTint);
+    drawTriangle3DShaded(cvRootL, cvMidR, cvMidL, cRootL, cMidR, cMidL, edgeTint);
+    drawTriangle3DShaded(cvMidL, cvMidR, cvTip, cMidL, cMidR, cTip, edgeTint);
+  }
+
+  let time = 0;
+  let lastTime = performance.now();
+  let frameCount = 0;
+  let fpsTimer = lastTime;
+
+  function updateAndRender(now) {
+    try {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      time += dt * params.speed;
+
+      extraGust *= 0.96;
+      swipeWindX *= 0.94;
+      swipeWindZ *= 0.94;
+
+      frameCount++;
+      if (now - fpsTimer >= 500) {
+        const fps = Math.round((frameCount * 1000) / (now - fpsTimer));
+        const fEl = document.getElementById('fpsDisplay');
+        if (fEl) fEl.textContent = fps;
+        frameCount = 0;
+        fpsTimer = now;
+      }
+
+      updateCameraBasis();
+
+      const pal = palettes[params.palette];
+      const fogAmount = params.fog;
+
+      renderSkyAndGround3D(pal, fogAmount);
+
+      const baseH = params.height;
+      const heightVar = params.heightVar;
+      const baseW = params.width;
+      const stiff = params.stiff;
+      const damping = 0.84;
+      const freq = params.freq;
+      const windBase = params.wind;
+      const gustStrength = params.gust + extraGust;
+      const shadeContrast = params.shade;
+      const shadeMode = params.shadeMode;
+      const meshMode = params.meshMode;
+      const edgeTint = params.edge;
+      const pRadius = params.radius;
+      const pRadiusSq = pRadius * pRadius;
+      const hasPointer = (pointerWorld !== null && pRadius > 0.01);
+      const ptrX = hasPointer ? pointerWorld.x : 0;
+      const ptrZ = hasPointer ? pointerWorld.z : 0;
+
+      const t34 = time * 3.4;
+      const t31 = time * 3.1;
+      const t075 = time * 0.75;
+      const t13 = time * 1.3;
+      const t18 = time * 1.8;
+
+      for (let i = 0, len = blades.length; i < len; i++) {
+        const b = blades[i];
+
+        // 視界外・FAR_CLIP超えの草は物理・描画をスキップして大量本数でも高速化
+        const brx = b.wx - camPosX;
+        const brz = b.wz - camPosZ;
+        const approxZ = brx * forwardX - camPosY * forwardY + brz * forwardZ;
+        if (approxZ < NEAR_CLIP - 1.0 || approxZ > FAR_CLIP + 1.0) continue;
+        const approxX = brx * rightX + brz * rightZ;
+        if (Math.abs(approxX) > approxZ * 1.45 + 2.0) continue;
+
+        const wxFreq = b.wx * freq;
+        const wzFreq = b.wz * freq;
+        const n1 = Math.sin(wxFreq * 1.1 + time) * Math.cos(wzFreq * 0.9 + t075);
+        const n2 = Math.sin((wxFreq + wzFreq) * 0.7 - t13) * 0.5;
+        const n3 = Math.cos(wxFreq * 2.2 - wzFreq * 1.4 - t18) * 0.25;
+        const wave = (n1 + n2 + n3) / 1.75;
+
+        const localGust = wave > 0 ? wave * gustStrength : 0;
+        const flutterX = Math.sin(t34 + b.phase) * 0.05;
+        const flutterZ = Math.cos(t31 + b.phase) * 0.05;
+
+        const windForceX = windBase * 0.32 + wave * 0.36 * gustStrength + flutterX + swipeWindX;
+        const windForceZ = windBase * 0.14 + wave * 0.24 * gustStrength + flutterZ + swipeWindZ;
+
+        let pushX = 0;
+        let pushZ = 0;
+        if (hasPointer) {
+          const dx = b.wx - ptrX;
+          const dz = b.wz - ptrZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < pRadiusSq && distSq > 0.0001) {
+            const dist = Math.sqrt(distSq);
+            const falloff = 1.0 - dist / pRadius;
+            const invD = falloff / dist;
+            pushX = dx * invD * 1.15 + pointerWorldVelX * 0.35 * falloff;
+            pushZ = dz * invD * 1.15 + pointerWorldVelZ * 0.35 * falloff;
+          }
+        }
+
+        const targetX = b.leanX + windForceX + pushX;
+        const targetZ = b.leanZ + windForceZ + pushZ;
+
+        b.velX = (b.velX + (targetX - b.bendX) * stiff) * damping;
+        b.velZ = (b.velZ + (targetZ - b.bendZ) * stiff) * damping;
+        b.bendX += b.velX;
+        b.bendZ += b.velZ;
+
+        if (meshMode === 'bezier') {
+          drawBezierSprite3D(b, pal, baseH, baseW, heightVar, localGust, fogAmount, shadeContrast, edgeTint);
+        } else {
+          renderBladePolygon3D(b, pal, baseH, baseW, heightVar, localGust, fogAmount, shadeContrast, shadeMode, edgeTint);
+        }
+      }
+
+      if (params.displayMode === 'screen12') {
+        applyScreen12ChromaSubsampling(buf32);
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    } catch (_) {}
+
+    requestAnimationFrame(updateAndRender);
+  }
+
+  setupMobileUI();
+  bindUI();
+  updateBadges();
+  updateAngleBadges();
+  initBlades();
+  requestAnimationFrame(updateAndRender);
+})();
+</script>
+</body>
+</html>

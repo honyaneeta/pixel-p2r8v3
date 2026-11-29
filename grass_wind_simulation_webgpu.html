@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WebGPU 3D Grass & Wind Simulation (Compute + Hardware Instancing)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #101612;
+    color: #e8f0e9;
+    font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', monospace;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex;
+    flex-direction: row;
+  }
+  #stage-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: #0a0e0c;
+  }
+  #canvas-container {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: crosshair;
+    touch-action: none;
+    min-height: 0;
+    min-width: 0;
+    padding: 8px 8px 6px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: calc((100vh - 74px) * (4 / 3));
+    max-height: calc((100vw - 326px) * (3 / 4));
+    aspect-ratio: 4 / 3;
+    border: 2px solid #2c3e32;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.75);
+    touch-action: none;
+  }
+  canvas.pixelated {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #error-overlay {
+    display: none;
+    position: absolute;
+    inset: 16px;
+    background: rgba(24, 14, 14, 0.94);
+    border: 1px solid #e06c75;
+    border-radius: 8px;
+    padding: 18px;
+    color: #ffd6d9;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-y: auto;
+    z-index: 20;
+  }
+  #error-overlay h3 {
+    color: #ff8a93;
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+  #info-bar {
+    flex: 0 0 auto;
+    background: #0e1611;
+    border-top: 1px solid rgba(140, 210, 130, 0.25);
+    padding: 7px 12px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #cfe0d2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 14px;
+    user-select: none;
+  }
+  #info-bar .info-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  #info-bar .info-hint {
+    color: #9bb3a0;
+    font-size: 10.5px;
+  }
+  #info-bar strong { color: #9be870; }
+
+  #controls {
+    width: 310px;
+    background: rgba(18, 26, 21, 0.98);
+    border-left: 1px solid rgba(140, 210, 130, 0.25);
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+  }
+  #drawer-handle { display: none; }
+  #tab-bar { display: none; }
+  #controls-scroll {
+    padding: 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+  }
+  h2 {
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: #a8f07d;
+    border-bottom: 1px solid rgba(140, 210, 130, 0.22);
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+  .param-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .param {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .param-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #cfe0d2;
+  }
+  .param-header span.val {
+    color: #9be870;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    background: #2b3f30;
+    border-radius: 3px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #9be870;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(155, 232, 112, 0.6);
+  }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  button {
+    flex: 1;
+    padding: 9px 8px;
+    background: #28442e;
+    color: #e8f5e9;
+    border: 1px solid rgba(155, 232, 112, 0.35);
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:active, button:hover { background: #396141; }
+  select {
+    background: #223426;
+    color: #e8f5e9;
+    border: 1px solid rgba(155, 232, 112, 0.35);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #cfe0d2;
+    padding: 2px 0;
+  }
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #9be870;
+  }
+
+  @media (max-width: 768px) and (orientation: portrait), (max-width: 600px) {
+    body {
+      flex-direction: column;
+    }
+    #stage-column {
+      flex: 0 0 auto;
+      width: 100%;
+    }
+    #canvas-container {
+      flex: 0 0 auto;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 52vh;
+      padding: 4px;
+    }
+    canvas {
+      max-width: 100%;
+      max-height: 100%;
+    }
+    #info-bar {
+      padding: 5px 10px;
+      font-size: 10.5px;
+      gap: 2px 10px;
+    }
+    #info-bar .info-hint {
+      font-size: 10px;
+    }
+    #controls {
+      width: 100%;
+      flex: 1 1 auto;
+      border-left: none;
+      border-top: 1px solid rgba(140, 210, 130, 0.35);
+      min-height: 0;
+    }
+    #controls.collapsed {
+      flex: 0 0 70px;
+    }
+    #drawer-handle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 0 4px;
+      cursor: pointer;
+      touch-action: pan-y;
+    }
+    #drawer-handle::before {
+      content: "";
+      width: 38px;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(155, 232, 112, 0.45);
+    }
+    #tab-bar {
+      display: flex;
+      padding: 3px 10px 7px;
+      gap: 5px;
+      border-bottom: 1px solid rgba(140, 210, 130, 0.2);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 6px 4px;
+      font-size: 11px;
+      background: #203024;
+      border: 1px solid rgba(140, 210, 130, 0.2);
+      border-radius: 5px;
+      color: #a8c2ad;
+    }
+    .tab-btn.active {
+      background: #35593c;
+      color: #ffffff;
+      border-color: #9be870;
+    }
+    #controls-scroll {
+      padding: 10px 14px 18px;
+    }
+    .param-group { display: none; }
+    .param-group.active-tab { display: flex; }
+    .param-group h2 { display: none; }
+    input[type="range"]::-webkit-slider-thumb {
+      width: 21px;
+      height: 21px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage-column">
+  <div id="canvas-container">
+    <canvas id="simCanvas" width="1024" height="768"></canvas>
+    <div id="error-overlay">
+      <h3>WebGPU 初期化エラー</h3>
+      <p id="error-msg"></p>
+    </div>
+  </div>
+  <div id="info-bar">
+    <div class="info-main">
+      <span><strong>WebGPU</strong> <strong id="resBadge">1024×768</strong> (<strong id="meshBadge">3D Polygon</strong>)</span>
+      <span>Blades: <strong id="countBadge">60,000</strong></span>
+      <span>FPS: <strong id="fpsDisplay">60</strong></span>
+      <span>Yaw: <strong id="yawDisplay">0°</strong> / Pitch: <strong id="pitchDisplay">14°</strong></span>
+    </div>
+    <div class="info-hint">1本指: 3D空間なでる / 2本指上下左右(or Shift+ドラッグ): カメラ回転</div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="drawer-handle" title="タップまたは上下スワイプでパネル開閉"></div>
+  <div id="tab-bar">
+    <button class="tab-btn active" data-target="tab-display">表示・GPU</button>
+    <button class="tab-btn" data-target="tab-grass">草の設定</button>
+    <button class="tab-btn" data-target="tab-wind">風・カメラ</button>
+  </div>
+
+  <div id="controls-scroll">
+    <div class="param-group active-tab" id="tab-display">
+      <h2>WebGPU 描画・シェーディング</h2>
+      <div class="param">
+        <div class="param-header"><span>草の形状モード (Geometry)</span></div>
+        <select id="p-meshMode">
+          <option value="polygon" selected>3Dポリゴン (7 Verts / 5 Tris)</option>
+          <option value="bezier">ベジェリボン (14 Verts Quadratic Curve)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>内部解像度 (Render Resolution)</span></div>
+        <select id="p-resMode">
+          <option value="1024x768" selected>高精細 HD (1024×768)</option>
+          <option value="640x480">標準 SD (640×480)</option>
+          <option value="256x192">レトロ MSX/TIC-80風 (256×192)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>カラーモード (Color Post-Process)</span></div>
+        <select id="p-displayMode">
+          <option value="full" selected>フルカラー (24-bit True Color)</option>
+          <option value="screen8">MSX2 SCREEN 8 (RGB 3-3-2 256色)</option>
+          <option value="tic80">TIC-80 (Sweetie-16 16色パレット)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>色調シーン (Scene Theme)</span></div>
+        <select id="p-palette">
+          <option value="hyrule" selected>草原の緑 (Vibrant Meadow)</option>
+          <option value="autumn">黄金の秋風 (Golden Autumn)</option>
+          <option value="twilight">黄昏の平原 (Twilight Field)</option>
+        </select>
+      </div>
+      <div class="param">
+        <div class="param-header"><span>陰影・ライティング強度 (Shading)</span><span class="val" id="val-shade">0.90</span></div>
+        <input type="range" id="p-shade" min="0.0" max="1.4" step="0.05" value="0.90">
+      </div>
+      <label class="toggle-row">
+        <span>4×4 ベイヤーディザリング (Bayer Dither)</span>
+        <input type="checkbox" id="p-dither" checked>
+      </label>
+      <label class="toggle-row">
+        <span>エッジ強調 / 輪郭シェーディング</span>
+        <input type="checkbox" id="p-edge">
+      </label>
+    </div>
+
+    <div class="param-group" id="tab-grass">
+      <h2>草のパラメーター (GPU Instancing)</h2>
+      <div class="param">
+        <div class="param-header"><span>草の本数 (GPU Blades)</span><span class="val" id="val-count">60000</span></div>
+        <input type="range" id="p-count" min="5000" max="250000" step="5000" value="60000">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>草の高さ (Height)</span><span class="val" id="val-height">1.35</span></div>
+        <input type="range" id="p-height" min="0.4" max="2.8" step="0.05" value="1.35">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>高さのばらつき (Height Variation)</span><span class="val" id="val-heightVar">0.48</span></div>
+        <input type="range" id="p-heightVar" min="0.0" max="1.2" step="0.05" value="0.48">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>草の太さ / 幅 (Width)</span><span class="val" id="val-width">0.16</span></div>
+        <input type="range" id="p-width" min="0.05" max="0.45" step="0.01" value="0.16">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>硬さ / 復元力 (Stiffness)</span><span class="val" id="val-stiff">0.05</span></div>
+        <input type="range" id="p-stiff" min="0.01" max="0.30" step="0.01" value="0.05">
+      </div>
+    </div>
+
+    <div class="param-group" id="tab-wind">
+      <h2>風・3Dカメラ (Compute Physics)</h2>
+      <div class="param">
+        <div class="param-header"><span>基本風速 (Base Wind)</span><span class="val" id="val-wind">1.1</span></div>
+        <input type="range" id="p-wind" min="-3.0" max="3.0" step="0.1" value="1.1">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>突風の強さ (Gust Strength)</span><span class="val" id="val-gust">1.7</span></div>
+        <input type="range" id="p-gust" min="0.0" max="4.5" step="0.1" value="1.7">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>風のうねり波長 (Wave Scale)</span><span class="val" id="val-freq">0.26</span></div>
+        <input type="range" id="p-freq" min="0.08" max="0.65" step="0.02" value="0.26">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>風の移動速度 (Wind Speed)</span><span class="val" id="val-speed">2.4</span></div>
+        <input type="range" id="p-speed" min="0.0" max="6.0" step="0.1" value="2.4">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>空気遠近法 (Distance Fog)</span><span class="val" id="val-fog">0.55</span></div>
+        <input type="range" id="p-fog" min="0.0" max="1.0" step="0.05" value="0.55">
+      </div>
+      <div class="param">
+        <div class="param-header"><span>3Dタッチ干渉半径 (Radius)</span><span class="val" id="val-radius">2.8</span></div>
+        <input type="range" id="p-radius" min="0.0" max="6.0" step="0.2" value="2.8">
+      </div>
+      <div class="btn-row">
+        <button id="btn-gust">突風を起こす</button>
+        <button id="btn-reset">初期値に戻す</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(async () => {
+  const errorOverlay = document.getElementById('error-overlay');
+  const errorMsg = document.getElementById('error-msg');
+  function showError(msg) {
+    errorOverlay.style.display = 'block';
+    errorMsg.textContent = msg;
+  }
+
+  if (!navigator.gpu) {
+    showError('このブラウザまたは端末では WebGPU (navigator.gpu) が利用できません。Chrome / Edge / Safari 26+ などの WebGPU 対応ブラウザでお試しください。');
+    return;
+  }
+
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) {
+    showError('有効な WebGPU アダプターが見つかりませんでした。');
+    return;
+  }
+
+  const device = await adapter.requestDevice();
+  device.addEventListener('uncapturederror', (event) => {
+    showError('WebGPU 実行エラー: ' + (event.error ? event.error.message : String(event)));
+  });
+  device.lost.then((info) => {
+    showError('WebGPU デバイスロスト: ' + info.message + ' (' + info.reason + ')');
+  });
+  const canvas = document.getElementById('simCanvas');
+  const context = canvas.getContext('webgpu');
+  const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
+
+  let renderWidth = 1024;
+  let renderHeight = 768;
+  canvas.width = renderWidth;
+  canvas.height = renderHeight;
+
+  context.configure({
+    device,
+    format: presentationFormat,
+    alphaMode: 'opaque'
+  });
+
+  const FOV_SCALE = 155.0 / 192.0; // 縦FOV基準（CPU版の 155 / 192 と同じ画角）
+  const NEAR_CLIP = 0.35;
+  const FAR_CLIP = 38.0;
+  const MAX_BLADES = 250000;
+  const FIELD_RADIUS = 38.0;
+
+  const defaults = {
+    meshMode: 'polygon',
+    resMode: '1024x768',
+    displayMode: 'full',
+    palette: 'hyrule',
+    shade: 0.90,
+    dither: true,
+    edge: false,
+    count: 60000,
+    height: 1.35,
+    width: 0.16,
+    stiff: 0.05,
+    heightVar: 0.48,
+    wind: 1.1,
+    gust: 1.7,
+    freq: 0.26,
+    speed: 2.4,
+    fog: 0.55,
+    radius: 2.8
+  };
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (isMobileDevice) {
+    defaults.resMode = '640x480';
+    defaults.count = 25000;
+    renderWidth = 640;
+    renderHeight = 480;
+    canvas.width = renderWidth;
+    canvas.height = renderHeight;
+  }
+  const params = { ...defaults };
+
+  const palettes = {
+    hyrule: {
+      skyTop: [62/255, 138/255, 214/255],
+      skyBottom: [198/255, 232/255, 246/255],
+      mountainFar: [112/255, 152/255, 178/255],
+      mountainNear: [74/255, 126/255, 104/255],
+      groundNear: [68/255, 118/255, 34/255],
+      groundFar: [114/255, 164/255, 62/255],
+      groundGrid: [54/255, 96/255, 26/255],
+      fogColor: [186/255, 220/255, 198/255],
+      rootRGB: [22/255, 54/255, 14/255],
+      midRGB: [64/255, 136/255, 34/255],
+      tipRGB: [158/255, 224/255, 64/255],
+      highlightRGB: [232/255, 252/255, 134/255]
+    },
+    autumn: {
+      skyTop: [62/255, 100/255, 158/255],
+      skyBottom: [242/255, 210/255, 152/255],
+      mountainFar: [150/255, 130/255, 114/255],
+      mountainNear: [116/255, 90/255, 64/255],
+      groundNear: [118/255, 82/255, 28/255],
+      groundFar: [176/255, 132/255, 54/255],
+      groundGrid: [96/255, 64/255, 20/255],
+      fogColor: [232/255, 202/255, 155/255],
+      rootRGB: [52/255, 28/255, 8/255],
+      midRGB: [150/255, 96/255, 24/255],
+      tipRGB: [238/255, 182/255, 54/255],
+      highlightRGB: [255/255, 234/255, 132/255]
+    },
+    twilight: {
+      skyTop: [24/255, 34/255, 64/255],
+      skyBottom: [218/255, 118/255, 96/255],
+      mountainFar: [66/255, 60/255, 86/255],
+      mountainNear: [42/255, 46/255, 64/255],
+      groundNear: [34/255, 58/255, 42/255],
+      groundFar: [68/255, 98/255, 76/255],
+      groundGrid: [26/255, 46/255, 32/255],
+      fogColor: [164/255, 124/255, 134/255],
+      rootRGB: [12/255, 28/255, 20/255],
+      midRGB: [44/255, 96/255, 60/255],
+      tipRGB: [112/255, 178/255, 118/255],
+      highlightRGB: [216/255, 228/255, 150/255]
+    }
+  };
+
+  let camYaw = 0.0;
+  let camPitch = 0.24;
+  let camPosX = 0.0, camPosY = 2.7, camPosZ = -5.5;
+  let forwardX = 0, forwardY = 0, forwardZ = 1;
+  let rightX = 1, rightY = 0, rightZ = 0;
+  let upX = 0, upY = 1, upZ = 0;
+
+  let pointerWorld = null;
+  let pointerWorldVelX = 0;
+  let pointerWorldVelZ = 0;
+  let extraGust = 0;
+  let swipeWindX = 0;
+  let swipeWindZ = 0;
+
+  const pointers = new Map();
+  let twoFingerPrevCenter = null;
+
+  const sunLen = Math.hypot(0.55, 0.75, -0.36);
+  const SUN_X = 0.55 / sunLen;
+  const SUN_Y = 0.75 / sunLen;
+  const SUN_Z = -0.36 / sunLen;
+
+  function updateCameraBasis() {
+    const cy = Math.cos(camYaw);
+    const sy = Math.sin(camYaw);
+    const cp = Math.cos(camPitch);
+    const sp = Math.sin(camPitch);
+
+    const orbitDist = 6.5;
+    camPosX = -sy * cp * orbitDist;
+    camPosY = 1.25 + sp * orbitDist;
+    if (camPosY < 0.65) camPosY = 0.65;
+    camPosZ = -cy * cp * orbitDist;
+
+    forwardX = sy * cp;
+    forwardY = -sp;
+    forwardZ = cy * cp;
+
+    rightX = cy;
+    rightY = 0;
+    rightZ = -sy;
+
+    upX = forwardY * rightZ - forwardZ * rightY;
+    upY = forwardZ * rightX - forwardX * rightZ;
+    upZ = forwardX * rightY - forwardY * rightX;
+  }
+
+  function screenToGround3D(normX, normY) {
+    // normX: -0.5..+0.5, normY: -0.5..+0.5 (top +0.5)
+    const aspect = renderWidth / renderHeight;
+    const u = (normX * aspect) / FOV_SCALE;
+    const v = normY / FOV_SCALE;
+    const dx = forwardX + rightX * u + upX * v;
+    const dy = forwardY + rightY * u + upY * v;
+    const dz = forwardZ + rightZ * u + upZ * v;
+
+    if (dy >= -0.02) return null;
+    const t = -camPosY / dy;
+    if (t < 0 || t > FAR_CLIP * 1.4) return null;
+    return {
+      x: camPosX + dx * t,
+      z: camPosZ + dz * t
+    };
+  }
+
+  // =========================================================================
+  // 1. Storage Buffer 構築（MAX_BLADES 本分の草データを一括生成しGPUへ転送）
+  //    1本あたり 12 floats = 48 bytes (3x vec4f 相当)
+  //    [0..3]: wx, wz, cosYaw, sinYaw
+  //    [4..7]: heightOffset, widthRand, leanX, leanZ
+  //    [8..11]: bendX, bendZ, velX, velZ
+  //    [12..15]: phase, tint, pad0, pad1  -> 16 floats = 64 bytes/blade (アラインメント最適)
+  // =========================================================================
+  const STRIDE_FLOATS = 16;
+  const bladeInitData = new Float32Array(MAX_BLADES * STRIDE_FLOATS);
+  const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
+
+  for (let i = 0; i < MAX_BLADES; i++) {
+    const t = (i + 0.5) / MAX_BLADES;
+    const jitterR = Math.sin(i * 43.123) * 0.5;
+    const r = Math.pow(Math.max(0.0001, Math.min(1.0, t + jitterR * (1.2 / Math.sqrt(MAX_BLADES)))), 0.58) * FIELD_RADIUS;
+    const theta = i * goldenAngle + Math.sin(i * 12.9898) * 0.35;
+
+    // 少し楕円・草原らしい広がりを持たせて「円形の芝生マット」感をなくす
+    const wx = Math.cos(theta) * r * 1.15;
+    const wz = Math.sin(theta) * r * 0.95;
+    const yaw = Math.random() * Math.PI * 2.0;
+
+    const base = i * STRIDE_FLOATS;
+    bladeInitData[base + 0] = wx;
+    bladeInitData[base + 1] = wz;
+    bladeInitData[base + 2] = Math.cos(yaw);
+    bladeInitData[base + 3] = Math.sin(yaw);
+
+    bladeInitData[base + 4] = Math.random() * 2.0 - 1.0; // heightOffset
+    bladeInitData[base + 5] = 0.78 + Math.random() * 0.55; // widthRand
+    bladeInitData[base + 6] = (Math.random() - 0.5) * 0.22; // leanX
+    bladeInitData[base + 7] = (Math.random() - 0.5) * 0.22; // leanZ
+
+    bladeInitData[base + 8] = 0.0; // bendX
+    bladeInitData[base + 9] = 0.0; // bendZ
+    bladeInitData[base + 10] = 0.0; // velX
+    bladeInitData[base + 11] = 0.0; // velZ
+
+    bladeInitData[base + 12] = Math.random() * Math.PI * 2.0; // phase
+    bladeInitData[base + 13] = Math.random(); // tint
+    bladeInitData[base + 14] = 0.0;
+    bladeInitData[base + 15] = 0.0;
+  }
+
+  const bladeStorageBuffer = device.createBuffer({
+    size: bladeInitData.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+  });
+  device.queue.writeBuffer(bladeStorageBuffer, 0, bladeInitData);
+
+  const bladeReadBuffer = device.createBuffer({
+    size: bladeInitData.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+  });
+  device.queue.writeBuffer(bladeReadBuffer, 0, bladeInitData);
+
+  // Uniform Buffer (96 floats = 384 bytes)
+  const UNIFORM_FLOATS = 96;
+  const uniformData = new Float32Array(UNIFORM_FLOATS);
+  const uniformUint = new Uint32Array(uniformData.buffer);
+  const uniformBuffer = device.createBuffer({
+    size: uniformData.byteLength,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+  });
+
+  // =========================================================================
+  // 2. WGSL シェーダ定義（Compute物理演算 ＋ 空・地面背景 ＋ 草インスタンシング描画）
+  // =========================================================================
+  const wgslCode = /* wgsl */`
+    struct Uniforms {
+      camPos: vec4f,      // xyz, aspect
+      camForward: vec4f,  // xyz, fovScale
+      camRight: vec4f,    // xyz, nearClip
+      camUp: vec4f,       // xyz, farClip
+
+      windParams: vec4f,  // windBase, gustStrength, freq, time
+      physParams: vec4f,  // stiff, damping, swipeWindX, swipeWindZ
+      ptrParams: vec4f,   // ptrX, ptrZ, ptrRadius, hasPointer
+      ptrVel: vec4f,      // ptrVelX, ptrVelZ, activeRadiusScale, pad
+
+      grassDims: vec4f,   // baseH, heightVar, baseW, shadeContrast
+      renderFlags: vec4u, // activeCount, meshMode(0=poly,1=bezier), displayMode(0=full,1=s8,2=tic80), flags(bit0=dither, bit1=edge)
+      screenInfo: vec4f,  // width, height, fogAmount, pad
+
+      skyTop: vec4f,
+      skyBottom: vec4f,
+      mountainFar: vec4f,
+      mountainNear: vec4f,
+      groundNear: vec4f,
+      groundFar: vec4f,
+      groundGrid: vec4f,
+      fogColor: vec4f,
+      rootRGB: vec4f,
+      midRGB: vec4f,
+      tipRGB: vec4f,
+      highlightRGB: vec4f,
+      sunDir: vec4f,
+    };
+
+    struct Blade {
+      posYaw: vec4f,   // wx, wz, cosYaw, sinYaw
+      shape: vec4f,    // heightOffset, widthRand, leanX, leanZ
+      phys: vec4f,     // bendX, bendZ, velX, velZ
+      extra: vec4f,    // phase, tint, pad0, pad1
+    };
+
+    @group(0) @binding(0) var<uniform> u: Uniforms;
+    @group(0) @binding(1) var<storage, read_write> bladesRW: array<Blade>;
+    @group(0) @binding(2) var<storage, read> bladesRead: array<Blade>;
+
+    fn pseudoNoise3D(x: f32, z: f32, t: f32) -> f32 {
+      let n1 = sin(x * 1.1 + t) * cos(z * 0.9 + t * 0.75);
+      let n2 = sin((x + z) * 0.7 - t * 1.3) * 0.5;
+      let n3 = cos(x * 2.2 - z * 1.4 - t * 1.8) * 0.25;
+      return (n1 + n2 + n3) / 1.75;
+    }
+
+    // -----------------------------------------------------------------------
+    // Compute Shader: 最大25万本の草の風波・タッチ干渉・バネ物理を並列更新
+    // -----------------------------------------------------------------------
+    @compute @workgroup_size(128)
+    fn cs_update_grass(@builtin(global_invocation_id) gid: vec3u) {
+      let idx = gid.x;
+      if (idx >= u.renderFlags.x) {
+        return;
+      }
+
+      var b = bladesRW[idx];
+      // 本数スライダーの割合に応じて配置半径をスケーリングし、常にフィールド全体で均等密度を保つ
+      let scaleR = u.ptrVel.z;
+      let wx = b.posYaw.x * scaleR;
+      let wz = b.posYaw.y * scaleR;
+
+      let freq = u.windParams.z;
+      let time = u.windParams.w;
+      let windBase = u.windParams.x;
+      let gustStrength = u.windParams.y;
+
+      let wave = pseudoNoise3D(wx * freq, wz * freq, time);
+      let phase = b.extra.x;
+      let flutterX = sin(time * 3.4 + phase) * 0.05;
+      let flutterZ = cos(time * 3.1 + phase) * 0.05;
+
+      let windForceX = windBase * 0.32 + wave * 0.36 * gustStrength + flutterX + u.physParams.z;
+      let windForceZ = windBase * 0.14 + wave * 0.24 * gustStrength + flutterZ + u.physParams.w;
+
+      var pushX = 0.0;
+      var pushZ = 0.0;
+      let pRadius = u.ptrParams.z;
+      if (u.ptrParams.w > 0.5 && pRadius > 0.01) {
+        let dx = wx - u.ptrParams.x;
+        let dz = wz - u.ptrParams.y;
+        let distSq = dx * dx + dz * dz;
+        if (distSq < pRadius * pRadius && distSq > 0.0001) {
+          let dist = sqrt(distSq);
+          let falloff = 1.0 - dist / pRadius;
+          let invD = falloff / dist;
+          pushX = dx * invD * 1.15 + u.ptrVel.x * 0.35 * falloff;
+          pushZ = dz * invD * 1.15 + u.ptrVel.y * 0.35 * falloff;
+        }
+      }
+
+      let targetX = b.shape.z + windForceX + pushX;
+      let targetZ = b.shape.w + windForceZ + pushZ;
+
+      let stiff = u.physParams.x;
+      let damping = u.physParams.y;
+      let velX = (b.phys.z + (targetX - b.phys.x) * stiff) * damping;
+      let velZ = (b.phys.w + (targetZ - b.phys.y) * stiff) * damping;
+
+      b.phys.x += velX;
+      b.phys.y += velZ;
+      b.phys.z = velX;
+      b.phys.w = velZ;
+
+      bladesRW[idx] = b;
+    }
+
+    // -----------------------------------------------------------------------
+    // レトロカラー量子化 & 4x4 ベイヤーディザリング (Fragment共通)
+    // -----------------------------------------------------------------------
+    fn applyRetroQuantize(colIn: vec3f, fragCoord: vec2f) -> vec3f {
+      let mode = u.renderFlags.z;
+      if (mode == 0u) {
+        return clamp(colIn, vec3f(0.0), vec3f(1.0));
+      }
+
+      let bayer = array<f32, 16>(
+         0.0,  8.0,  2.0, 10.0,
+        12.0,  4.0, 14.0,  6.0,
+         3.0, 11.0,  1.0,  9.0,
+        15.0,  7.0, 13.0,  5.0
+      );
+      let useDither = (u.renderFlags.w & 1u) != 0u;
+      let px = u32(fragCoord.x) & 3u;
+      let py = u32(fragCoord.y) & 3u;
+      let d = select(0.0, (bayer[py * 4u + px] - 7.5) / 255.0, useDither);
+
+      if (mode == 1u) {
+        // MSX2 SCREEN 8 (RGB 3-3-2)
+        let r = clamp(colIn.r + d * 2.2, 0.0, 1.0);
+        let g = clamp(colIn.g + d * 2.2, 0.0, 1.0);
+        let b = clamp(colIn.b + d * 5.0, 0.0, 1.0);
+        return vec3f(
+          round(r * 7.0) / 7.0,
+          round(g * 7.0) / 7.0,
+          round(b * 3.0) / 3.0
+        );
+      }
+
+      // TIC-80 Sweetie-16
+      let ticPal = array<vec3f, 16>(
+        vec3f(26.0, 28.0, 44.0) / 255.0,   vec3f(93.0, 39.0, 93.0) / 255.0,
+        vec3f(177.0, 62.0, 83.0) / 255.0,  vec3f(239.0, 125.0, 87.0) / 255.0,
+        vec3f(255.0, 205.0, 117.0) / 255.0,vec3f(167.0, 240.0, 112.0) / 255.0,
+        vec3f(56.0, 183.0, 100.0) / 255.0, vec3f(37.0, 113.0, 121.0) / 255.0,
+        vec3f(41.0, 54.0, 111.0) / 255.0,  vec3f(59.0, 93.0, 201.0) / 255.0,
+        vec3f(65.0, 166.0, 246.0) / 255.0, vec3f(115.0, 239.0, 247.0) / 255.0,
+        vec3f(244.0, 244.0, 244.0) / 255.0,vec3f(148.0, 176.0, 194.0) / 255.0,
+        vec3f(86.0, 108.0, 134.0) / 255.0, vec3f(51.0, 60.0, 87.0) / 255.0
+      );
+      let c = clamp(colIn + vec3f(d * 3.4), vec3f(0.0), vec3f(1.0));
+      var bestDist = 1e9;
+      var bestCol = ticPal[0];
+      for (var i = 0u; i < 16u; i++) {
+        let diff = c - ticPal[i];
+        let dist = diff.r * diff.r * 2.0 + diff.g * diff.g * 4.0 + diff.b * diff.b * 3.0;
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestCol = ticPal[i];
+        }
+      }
+      return bestCol;
+    }
+
+    // -----------------------------------------------------------------------
+    // Pass 1: フルスクリーンレイキャストによる空・遠山・地面＆深度書き込み
+    // -----------------------------------------------------------------------
+    struct SkyVSOut {
+      @builtin(position) pos: vec4f,
+      @location(0) ndc: vec2f,
+    };
+
+    @vertex
+    fn vs_sky(@builtin(vertex_index) vid: u32) -> SkyVSOut {
+      var pts = array<vec2f, 3>(
+        vec2f(-1.0, -1.0),
+        vec2f( 3.0, -1.0),
+        vec2f(-1.0,  3.0)
+      );
+      var out: SkyVSOut;
+      out.pos = vec4f(pts[vid], 0.9999, 1.0);
+      out.ndc = pts[vid];
+      return out;
+    }
+
+    @fragment
+    fn fs_sky(in: SkyVSOut) -> @location(0) vec4f {
+      let aspect = u.camPos.w;
+      let invFov = 1.0 / u.camForward.w;
+      let sx = (in.ndc.x * 0.5 * aspect) * invFov;
+      let sy = (in.ndc.y * 0.5) * invFov;
+
+      let dir = u.camForward.xyz + u.camRight.xyz * sx + u.camUp.xyz * sy;
+      let nDir = normalize(dir);
+      let az = atan2(nDir.x, nDir.z);
+      var sCol = u.fogColor.rgb;
+      if (nDir.y >= -0.02) {
+        let ny = max(0.0, nDir.y);
+        let skyT = min(1.0, pow(ny, 0.55));
+        sCol = mix(u.skyBottom.rgb, u.skyTop.rgb, skyT);
+        let farH = sin(az * 4.0 + 1.2) * 0.065 + cos(az * 9.0) * 0.025 + 0.095;
+        let nearH = sin(az * 6.0 - 0.5) * 0.04 + cos(az * 13.0) * 0.018 + 0.05;
+        if (ny < nearH) {
+          sCol = u.mountainNear.rgb;
+        } else if (ny < farH) {
+          sCol = u.mountainFar.rgb;
+        }
+      }
+      return vec4f(applyRetroQuantize(sCol, in.pos.xy), 1.0);
+    }
+
+    // -----------------------------------------------------------------------
+    // Pass 1.5: 3D地面プレーン（通常深度書き込み・モバイルVulkan完全互換）
+    // -----------------------------------------------------------------------
+    struct GroundVSOut {
+      @builtin(position) pos: vec4f,
+      @location(0) worldXZ: vec2f,
+      @location(1) viewZ: f32,
+    };
+
+    @vertex
+    fn vs_ground(@builtin(vertex_index) vid: u32) -> GroundVSOut {
+      var corners = array<vec2f, 4>(
+        vec2f(-42.0, -42.0),
+        vec2f( 42.0, -42.0),
+        vec2f(-42.0,  42.0),
+        vec2f( 42.0,  42.0)
+      );
+      let xz = corners[vid];
+      let rel = vec3f(xz.x - u.camPos.x, -u.camPos.y, xz.y - u.camPos.z);
+      let cx = dot(rel, u.camRight.xyz);
+      let cy = dot(rel, u.camUp.xyz);
+      let cz = dot(rel, u.camForward.xyz);
+
+      let nearClip = u.camRight.w;
+      let farClip = u.camUp.w;
+      let aspect = u.camPos.w;
+      let fovScale = u.camForward.w;
+
+      // 標準透視投影行列（cz <= 0 でも W=cz によりGPUハードウェアクリッピングが正常動作）
+      let ndcX = (cx * fovScale) / (aspect * 0.5);
+      let ndcY = (cy * fovScale) / 0.5;
+      let clipZ = (farClip * (cz - nearClip)) / (farClip - nearClip);
+
+      var out: GroundVSOut;
+      out.pos = vec4f(ndcX, ndcY, clipZ, cz);
+      out.worldXZ = xz;
+      out.viewZ = cz;
+      return out;
+    }
+
+    @fragment
+    fn fs_ground(in: GroundVSOut) -> @location(0) vec4f {
+      let wx = in.worldXZ.x;
+      let wz = in.worldXZ.y;
+      let farClip = u.camUp.w;
+      let fogAmount = u.screenInfo.z;
+
+      let distRatio = clamp(in.viewZ / farClip, 0.0, 1.0);
+      let tile = (i32(floor(wx * 0.8)) + i32(floor(wz * 0.8))) & 1;
+      let patchVal = sin(wx * 0.45) * cos(wz * 0.45) * 0.5 + 0.5;
+
+      var gCol = mix(u.groundNear.rgb, u.groundFar.rgb, patchVal);
+      if (tile == 0) {
+        gCol = mix(gCol, u.groundGrid.rgb, 0.10);
+      }
+      let fog = pow(distRatio, 1.75) * fogAmount * 0.85;
+      gCol = mix(gCol, u.fogColor.rgb, fog);
+      return vec4f(applyRetroQuantize(gCol, in.pos.xy), 1.0);
+    }
+
+    // -----------------------------------------------------------------------
+    // Pass 2: ハードウェア・インスタンシングによる草メッシュ／ベジェリボン描画
+    // -----------------------------------------------------------------------
+    struct GrassVSOut {
+      @builtin(position) pos: vec4f,
+      @location(0) color: vec3f,
+      @location(1) edgeCoord: vec2f, // x: -1..+1 across width, y: 0..1 heightRatio
+    };
+
+    @vertex
+    fn vs_grass(
+      @builtin(vertex_index) vid: u32,
+      @builtin(instance_index) iid: u32
+    ) -> GrassVSOut {
+      var out: GrassVSOut;
+      let b = bladesRead[iid];
+      let scaleR = u.ptrVel.z;
+      let rootX = b.posYaw.x * scaleR;
+      let rootZ = b.posYaw.y * scaleR;
+
+      let relRoot = vec3f(rootX - u.camPos.x, -u.camPos.y, rootZ - u.camPos.z);
+      let rootCamZ = dot(relRoot, u.camForward.xyz);
+      let nearClip = u.camRight.w;
+      let farClip = u.camUp.w;
+      let aspect = u.camPos.w;
+      let fovScale = u.camForward.w;
+
+      // 視錐台カリング（背面の草は縮退頂点で高速破棄）
+      let rootCamX = dot(relRoot, u.camRight.xyz);
+      let maxHoriz = rootCamZ * (aspect / fovScale) * 0.85 + 3.5;
+      if (rootCamZ < nearClip - 0.5 || rootCamZ > farClip || abs(rootCamX) > maxHoriz) {
+        out.pos = vec4f(0.0, 0.0, 2.0, 1.0);
+        out.color = vec3f(0.0);
+        out.edgeCoord = vec2f(0.0);
+        return out;
+      }
+
+      let meshMode = u.renderFlags.y;
+      let baseH = u.grassDims.x;
+      let heightVar = u.grassDims.y;
+      let baseW = u.grassDims.z;
+      let shadeContrast = u.grassDims.w;
+
+      let h = max(0.08, baseH * (1.0 + b.shape.x * heightVar));
+      // 遠景でのサブピクセル消失を防ぐ最小ピクセル幅クランプ
+      let minWorldHalfW = (0.65 * rootCamZ) / (fovScale * u.screenInfo.y);
+      let halfW0 = max(baseW * b.shape.y * 0.5, minWorldHalfW);
+
+      let bendX = b.phys.x;
+      let bendZ = b.phys.y;
+      let bendMagSq = bendX * bendX + bendZ * bendZ;
+      let bendFactor = min(0.85, bendMagSq * 0.45);
+      let yScale = sqrt(max(0.22, 1.0 - bendFactor));
+
+      // 7セグメント（14頂点）のTriangleStripで2次ベジェ曲線＆幅テーパーを共通評価
+      let seg = vid / 2u;
+      let side = select(-1.0, 1.0, (vid & 1u) == 1u);
+      let totalSegs = select(3.0, 6.0, meshMode == 1u);
+      let t = min(1.0, f32(seg) / totalSegs);
+      let omt = 1.0 - t;
+
+      // 2次ベジェ制御点 P0(根元), P1(中間制御), P2(穂先)
+      let p1x = rootX + bendX * h * 0.42;
+      let p1y = h * 0.56 * yScale;
+      let p1z = rootZ + bendZ * h * 0.42;
+      let p2x = rootX + bendX * h;
+      let p2y = h * yScale;
+      let p2z = rootZ + bendZ * h;
+
+      let spineX = omt * omt * rootX + 2.0 * omt * t * p1x + t * t * p2x;
+      let spineY = 2.0 * omt * t * p1y + t * t * p2y;
+      let spineZ = omt * omt * rootZ + 2.0 * omt * t * p1z + t * t * p2z;
+
+      let taper = select(pow(omt, 0.85), pow(omt, 0.72), meshMode == 1u);
+      let halfW = halfW0 * taper;
+
+      let cosYaw = b.posYaw.z;
+      let sinYaw = b.posYaw.w;
+      let wx = spineX + cosYaw * halfW * side;
+      let wy = spineY;
+      let wz = spineZ + sinYaw * halfW * side;
+
+      // 法線計算（曲率＋ベジェ接線）
+      let dTx = 2.0 * omt * (p1x - rootX) + 2.0 * t * (p2x - p1x);
+      let dTy = 2.0 * omt * p1y + 2.0 * t * (p2y - p1y);
+      let dTz = 2.0 * omt * (p1z - rootZ) + 2.0 * t * (p2z - p1z);
+
+      let faceN = normalize(vec3f(-sinYaw * dTy, sinYaw * dTx - cosYaw * dTz, cosYaw * dTy) + vec3f(0.0, 0.001, 0.0));
+      let curveN = normalize(faceN + vec3f(cosYaw * side * 0.45, 0.14 + t * 0.2, sinYaw * side * 0.45));
+
+      // ライティング（AO + 根元→穂先グラデーション + Blinn-Phong + リムライト）
+      let ao = 0.58 + 0.42 * pow(t, 0.75);
+      var baseCol = vec3f(0.0);
+      if (t < 0.45) {
+        baseCol = mix(u.rootRGB.rgb, u.midRGB.rgb, t / 0.45);
+      } else {
+        baseCol = mix(u.midRGB.rgb, u.tipRGB.rgb, (t - 0.45) / 0.55);
+      }
+
+      let sunDir = u.sunDir.xyz;
+      let diff = abs(dot(curveN, sunDir));
+      let skyHemi = curveN.y * 0.5 + 0.5;
+      let lightMul = ((1.0 - shadeContrast * 0.5) + (diff * 0.75 + skyHemi * 0.35) * shadeContrast) * ao;
+      let jitter = 0.88 + b.extra.y * 0.24;
+      var col = baseCol * jitter * lightMul;
+
+      let viewDir = normalize(u.camPos.xyz - vec3f(wx, wy, wz));
+      let halfVec = normalize(sunDir + viewDir);
+      let spec = pow(abs(dot(curveN, halfVec)), 14.0) * (0.35 + t * 0.65) * shadeContrast * 0.65;
+      let ndotv = abs(dot(curveN, viewDir));
+      let rim = pow(max(0.0, 1.0 - ndotv), 2.6) * (0.25 + t * 0.75) * shadeContrast * 0.55;
+      let hiMix = min(0.85, spec + rim);
+      col = mix(col, u.highlightRGB.rgb, hiMix);
+
+      let fogAmount = u.screenInfo.z;
+      let fogFactor = pow(clamp(rootCamZ / farClip, 0.0, 1.0), 2.15) * fogAmount * 0.72;
+      col = mix(col, u.fogColor.rgb, fogFactor);
+
+      // カメラ空間 → クリップ空間変換
+      let rel = vec3f(wx - u.camPos.x, wy - u.camPos.y, wz - u.camPos.z);
+      let cx = dot(rel, u.camRight.xyz);
+      let cy = dot(rel, u.camUp.xyz);
+      let cz = max(nearClip, dot(rel, u.camForward.xyz));
+
+      let ndcX = (cx * fovScale / cz) / (aspect * 0.5);
+      let ndcY = (cy * fovScale / cz) / 0.5;
+      let ndcZ = (farClip * (cz - nearClip)) / (cz * (farClip - nearClip));
+
+      out.pos = vec4f(ndcX, ndcY, ndcZ, 1.0);
+      out.color = col;
+      out.edgeCoord = vec2f(side, t);
+      return out;
+    }
+
+    @fragment
+    fn fs_grass(in: GrassVSOut) -> @location(0) vec4f {
+      var col = in.color;
+      let edgeDist = abs(in.edgeCoord.x);
+
+      // ベジェリボンモード時は丸みのある断面陰影を強調
+      if (u.renderFlags.y == 1u) {
+        let shadeContrast = u.grassDims.w;
+        let curveShade = 1.0 + (1.0 - edgeDist * edgeDist) * 0.22 * shadeContrast - edgeDist * 0.25 * shadeContrast;
+        col *= curveShade;
+      }
+
+      // ポリゴンエッジ強調チェック時
+      if ((u.renderFlags.w & 2u) != 0u && edgeDist > 0.80) {
+        col *= 0.72;
+      }
+
+      return vec4f(applyRetroQuantize(col, in.pos.xy), 1.0);
+    }
+  `;
+
+  const shaderModule = device.createShaderModule({ code: wgslCode });
+  const compInfo = await shaderModule.getCompilationInfo();
+  const shaderErrors = compInfo.messages.filter(m => m.type === 'error');
+  if (shaderErrors.length > 0) {
+    showError('WGSL シェーダコンパイルエラー:\n' + shaderErrors.map(e => `Line ${e.lineNum}: ${e.message}`).join('\n'));
+    return;
+  }
+
+  const bindGroupLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.COMPUTE | GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }
+    ]
+  });
+
+  const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] });
+
+  const computePipeline = device.createComputePipeline({
+    layout: pipelineLayout,
+    compute: { module: shaderModule, entryPoint: 'cs_update_grass' }
+  });
+
+  const skyPipeline = device.createRenderPipeline({
+    layout: pipelineLayout,
+    vertex: { module: shaderModule, entryPoint: 'vs_sky' },
+    fragment: {
+      module: shaderModule,
+      entryPoint: 'fs_sky',
+      targets: [{ format: presentationFormat }]
+    },
+    primitive: { topology: 'triangle-list' },
+    depthStencil: {
+      format: 'depth24plus',
+      depthWriteEnabled: false,
+      depthCompare: 'always'
+    }
+  });
+
+  const groundPipeline = device.createRenderPipeline({
+    layout: pipelineLayout,
+    vertex: { module: shaderModule, entryPoint: 'vs_ground' },
+    fragment: {
+      module: shaderModule,
+      entryPoint: 'fs_ground',
+      targets: [{ format: presentationFormat }]
+    },
+    primitive: { topology: 'triangle-strip', cullMode: 'none' },
+    depthStencil: {
+      format: 'depth24plus',
+      depthWriteEnabled: true,
+      depthCompare: 'less'
+    }
+  });
+
+  const grassPipeline = device.createRenderPipeline({
+    layout: pipelineLayout,
+    vertex: { module: shaderModule, entryPoint: 'vs_grass' },
+    fragment: {
+      module: shaderModule,
+      entryPoint: 'fs_grass',
+      targets: [{ format: presentationFormat }]
+    },
+    primitive: {
+      topology: 'triangle-strip',
+      cullMode: 'none'
+    },
+    depthStencil: {
+      format: 'depth24plus',
+      depthWriteEnabled: true,
+      depthCompare: 'less'
+    }
+  });
+
+  const bindGroup = device.createBindGroup({
+    layout: bindGroupLayout,
+    entries: [
+      { binding: 0, resource: { buffer: uniformBuffer } },
+      { binding: 1, resource: { buffer: bladeStorageBuffer } },
+      { binding: 2, resource: { buffer: bladeReadBuffer } }
+    ]
+  });
+
+  let depthTexture = null;
+  let depthTextureView = null;
+  function recreateDepthTexture() {
+    if (depthTexture) depthTexture.destroy();
+    depthTexture = device.createTexture({
+      size: [renderWidth, renderHeight, 1],
+      format: 'depth24plus',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT
+    });
+    depthTextureView = depthTexture.createView();
+  }
+  recreateDepthTexture();
+
+  // =========================================================================
+  // UI & インタラクション制御
+  // =========================================================================
+  function updateAngleBadges() {
+    const yawDeg = Math.round(((camYaw * 180) / Math.PI) % 360);
+    const pitchDeg = Math.round((camPitch * 180) / Math.PI);
+    const yEl = document.getElementById('yawDisplay');
+    const pEl = document.getElementById('pitchDisplay');
+    if (yEl) yEl.textContent = `${yawDeg >= 0 ? '+' : ''}${yawDeg}°`;
+    if (pEl) pEl.textContent = `${pitchDeg >= 0 ? '+' : ''}${pitchDeg}°`;
+  }
+
+  function updateBadges() {
+    const resEl = document.getElementById('resBadge');
+    const meshEl = document.getElementById('meshBadge');
+    const countEl = document.getElementById('countBadge');
+    if (resEl) resEl.textContent = `${renderWidth}×${renderHeight}`;
+    if (meshEl) meshEl.textContent = params.meshMode === 'bezier' ? 'Bezier Ribbon' : '3D Polygon';
+    if (countEl) countEl.textContent = params.count.toLocaleString();
+  }
+
+  function applyResolution(resStr) {
+    const [w, h] = resStr.split('x').map(Number);
+    renderWidth = w;
+    renderHeight = h;
+    canvas.width = renderWidth;
+    canvas.height = renderHeight;
+    if (renderWidth <= 320) canvas.classList.add('pixelated');
+    else canvas.classList.remove('pixelated');
+    recreateDepthTexture();
+    updateBadges();
+  }
+
+  function screenToNorm(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { nx: -99, ny: -99, px: -99, py: -99 };
+    const u = (clientX - rect.left) / rect.width;
+    const v = (clientY - rect.top) / rect.height;
+    return {
+      nx: u - 0.5,
+      ny: 0.5 - v,
+      px: u * renderWidth,
+      py: v * renderHeight
+    };
+  }
+
+  function getTwoFingerCenter() {
+    if (pointers.size < 2) return null;
+    const it = pointers.values();
+    const p1 = it.next().value;
+    const p2 = it.next().value;
+    return { x: (p1.px + p2.px) * 0.5, y: (p1.py + p2.py) * 0.5 };
+  }
+
+  function rotateCamera(deltaYaw, deltaPitch) {
+    camYaw += deltaYaw;
+    camPitch = Math.max(-0.22, Math.min(1.18, camPitch + deltaPitch));
+    updateAngleBadges();
+  }
+
+  function updatePointer(e) {
+    const pt = screenToNorm(e.clientX, e.clientY);
+    const prev = pointers.get(e.pointerId);
+    let vx = 0, vy = 0;
+    if (prev) {
+      vx = (pt.px - prev.px) / renderWidth;
+      vy = (pt.py - prev.py) / renderHeight;
+    }
+    pointers.set(e.pointerId, pt);
+
+    if (pointers.size >= 2) {
+      pointerWorld = null;
+      const center = getTwoFingerCenter();
+      if (twoFingerPrevCenter && center) {
+        const dx = (center.x - twoFingerPrevCenter.x) / renderWidth;
+        const dy = (center.y - twoFingerPrevCenter.y) / renderHeight;
+        rotateCamera(-dx * 3.8, dy * 2.4);
+      }
+      twoFingerPrevCenter = center;
+    } else {
+      twoFingerPrevCenter = null;
+      if (e.pointerType === 'mouse' && e.shiftKey && prev) {
+        pointerWorld = null;
+        rotateCamera(-vx * 3.4, vy * 2.2);
+      } else {
+        const hit = screenToGround3D(pt.nx, pt.ny);
+        if (hit && pointerWorld) {
+          pointerWorldVelX = Math.max(-1.5, Math.min(1.5, (hit.x - pointerWorld.x) * 2.5));
+          pointerWorldVelZ = Math.max(-1.5, Math.min(1.5, (hit.z - pointerWorld.z) * 2.5));
+          swipeWindX = Math.max(-2.0, Math.min(2.0, swipeWindX + pointerWorldVelX * 0.12));
+          swipeWindZ = Math.max(-2.0, Math.min(2.0, swipeWindZ + pointerWorldVelZ * 0.12));
+        } else {
+          pointerWorldVelX = 0;
+          pointerWorldVelZ = 0;
+        }
+        pointerWorld = hit;
+      }
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    updatePointer(e);
+    if (pointers.size >= 2) twoFingerPrevCenter = getTwoFingerCenter();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      const pt = screenToNorm(e.clientX, e.clientY);
+      const hit = screenToGround3D(pt.nx, pt.ny);
+      if (hit && pointerWorld) {
+        pointerWorldVelX = Math.max(-1.5, Math.min(1.5, (hit.x - pointerWorld.x) * 2.5));
+        pointerWorldVelZ = Math.max(-1.5, Math.min(1.5, (hit.z - pointerWorld.z) * 2.5));
+      } else {
+        pointerWorldVelX = 0;
+        pointerWorldVelZ = 0;
+      }
+      pointerWorld = hit;
+    } else if (pointers.has(e.pointerId)) {
+      updatePointer(e);
+    }
+  });
+
+  function removePointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size >= 2) {
+      twoFingerPrevCenter = getTwoFingerCenter();
+    } else {
+      twoFingerPrevCenter = null;
+      if (pointers.size === 0) {
+        pointerWorld = null;
+        pointerWorldVelX = 0;
+        pointerWorldVelZ = 0;
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', removePointer);
+  canvas.addEventListener('pointercancel', removePointer);
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') {
+      pointers.delete(e.pointerId);
+      twoFingerPrevCenter = null;
+      pointerWorld = null;
+    }
+  });
+
+  function setupMobileUI() {
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const groups = document.querySelectorAll('.param-group');
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        groups.forEach(g => g.classList.remove('active-tab'));
+        btn.classList.add('active');
+        const target = document.getElementById(btn.dataset.target);
+        if (target) target.classList.add('active-tab');
+      });
+    });
+
+    const controls = document.getElementById('controls');
+    const handle = document.getElementById('drawer-handle');
+    let touchStartY = 0;
+
+    handle.addEventListener('click', () => controls.classList.toggle('collapsed'));
+    handle.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches[0]) touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    handle.addEventListener('touchend', (e) => {
+      if (e.changedTouches && e.changedTouches[0]) {
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (dy > 20) controls.classList.add('collapsed');
+        else if (dy < -20) controls.classList.remove('collapsed');
+      }
+    }, { passive: true });
+  }
+
+  function bindUI() {
+    const bindings = [
+      ['p-shade', 'val-shade', 'shade', v => parseFloat(v)],
+      ['p-count', 'val-count', 'count', v => parseInt(v, 10), () => updateBadges()],
+      ['p-height', 'val-height', 'height', v => parseFloat(v)],
+      ['p-heightVar', 'val-heightVar', 'heightVar', v => parseFloat(v)],
+      ['p-width', 'val-width', 'width', v => parseFloat(v)],
+      ['p-stiff', 'val-stiff', 'stiff', v => parseFloat(v)],
+      ['p-wind', 'val-wind', 'wind', v => parseFloat(v)],
+      ['p-gust', 'val-gust', 'gust', v => parseFloat(v)],
+      ['p-freq', 'val-freq', 'freq', v => parseFloat(v)],
+      ['p-speed', 'val-speed', 'speed', v => parseFloat(v)],
+      ['p-fog', 'val-fog', 'fog', v => parseFloat(v)],
+      ['p-radius', 'val-radius', 'radius', v => parseFloat(v)]
+    ];
+
+    bindings.forEach(([inputId, valId, key, parser, onChange]) => {
+      const el = document.getElementById(inputId);
+      const valEl = document.getElementById(valId);
+      el.addEventListener('input', () => {
+        const parsed = parser(el.value);
+        params[key] = parsed;
+        valEl.textContent = parsed;
+        if (onChange) onChange();
+      });
+    });
+
+    document.getElementById('p-meshMode').addEventListener('change', (e) => {
+      params.meshMode = e.target.value;
+      updateBadges();
+    });
+
+    document.getElementById('p-resMode').addEventListener('change', (e) => {
+      params.resMode = e.target.value;
+      applyResolution(params.resMode);
+    });
+
+    document.getElementById('p-displayMode').addEventListener('change', (e) => {
+      params.displayMode = e.target.value;
+    });
+
+    document.getElementById('p-palette').addEventListener('change', (e) => {
+      params.palette = e.target.value;
+    });
+
+    document.getElementById('p-dither').addEventListener('change', (e) => {
+      params.dither = e.target.checked;
+    });
+
+    document.getElementById('p-edge').addEventListener('change', (e) => {
+      params.edge = e.target.checked;
+    });
+
+    document.getElementById('btn-gust').addEventListener('click', () => {
+      extraGust = 4.2;
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      Object.assign(params, defaults);
+      camYaw = 0.0;
+      camPitch = 0.24;
+      bindings.forEach(([inputId, valId, key]) => {
+        document.getElementById(inputId).value = params[key];
+        document.getElementById(valId).textContent = params[key];
+      });
+      document.getElementById('p-meshMode').value = params.meshMode;
+      document.getElementById('p-resMode').value = params.resMode;
+      document.getElementById('p-displayMode').value = params.displayMode;
+      document.getElementById('p-palette').value = params.palette;
+      document.getElementById('p-dither').checked = params.dither;
+      document.getElementById('p-edge').checked = params.edge;
+      applyResolution(params.resMode);
+      updateBadges();
+      updateAngleBadges();
+    });
+  }
+
+  let time = 0;
+  let lastTime = performance.now();
+  let frameCount = 0;
+  let fpsTimer = lastTime;
+
+  function frame(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    time += dt * params.speed;
+
+    extraGust *= 0.96;
+    swipeWindX *= 0.94;
+    swipeWindZ *= 0.94;
+
+    frameCount++;
+    if (now - fpsTimer >= 500) {
+      const fps = Math.round((frameCount * 1000) / (now - fpsTimer));
+      const fEl = document.getElementById('fpsDisplay');
+      if (fEl) fEl.textContent = fps;
+      frameCount = 0;
+      fpsTimer = now;
+    }
+
+    updateCameraBasis();
+
+    const pal = palettes[params.palette];
+    const aspect = renderWidth / renderHeight;
+    const activeRadiusScale = 1.0;
+
+    // Uniform Buffer パッキング
+    uniformData[0] = camPosX; uniformData[1] = camPosY; uniformData[2] = camPosZ; uniformData[3] = aspect;
+    uniformData[4] = forwardX; uniformData[5] = forwardY; uniformData[6] = forwardZ; uniformData[7] = FOV_SCALE;
+    uniformData[8] = rightX; uniformData[9] = rightY; uniformData[10] = rightZ; uniformData[11] = NEAR_CLIP;
+    uniformData[12] = upX; uniformData[13] = upY; uniformData[14] = upZ; uniformData[15] = FAR_CLIP;
+
+    uniformData[16] = params.wind;
+    uniformData[17] = params.gust + extraGust;
+    uniformData[18] = params.freq;
+    uniformData[19] = time;
+
+    uniformData[20] = params.stiff;
+    uniformData[21] = 0.84; // damping
+    uniformData[22] = swipeWindX;
+    uniformData[23] = swipeWindZ;
+
+    uniformData[24] = pointerWorld ? pointerWorld.x : 0;
+    uniformData[25] = pointerWorld ? pointerWorld.z : 0;
+    uniformData[26] = params.radius;
+    uniformData[27] = (pointerWorld && params.radius > 0.01) ? 1.0 : 0.0;
+
+    uniformData[28] = pointerWorldVelX;
+    uniformData[29] = pointerWorldVelZ;
+    uniformData[30] = activeRadiusScale;
+    uniformData[31] = 0.0;
+
+    uniformData[32] = params.height;
+    uniformData[33] = params.heightVar;
+    uniformData[34] = params.width;
+    uniformData[35] = params.shade;
+
+    const meshModeInt = params.meshMode === 'bezier' ? 1 : 0;
+    const dispModeInt = params.displayMode === 'screen8' ? 1 : (params.displayMode === 'tic80' ? 2 : 0);
+    const flagsInt = (params.dither ? 1 : 0) | (params.edge ? 2 : 0);
+
+    uniformUint[36] = params.count;
+    uniformUint[37] = meshModeInt;
+    uniformUint[38] = dispModeInt;
+    uniformUint[39] = flagsInt;
+
+    uniformData[40] = renderWidth;
+    uniformData[41] = renderHeight;
+    uniformData[42] = params.fog;
+    uniformData[43] = 0.0;
+
+    uniformData.set(pal.skyTop, 44);
+    uniformData.set(pal.skyBottom, 48);
+    uniformData.set(pal.mountainFar, 52);
+    uniformData.set(pal.mountainNear, 56);
+    uniformData.set(pal.groundNear, 60);
+    uniformData.set(pal.groundFar, 64);
+    uniformData.set(pal.groundGrid, 68);
+    uniformData.set(pal.fogColor, 72);
+    uniformData.set(pal.rootRGB, 76);
+    uniformData.set(pal.midRGB, 80);
+    uniformData.set(pal.tipRGB, 84);
+    uniformData.set(pal.highlightRGB, 88);
+    uniformData[92] = SUN_X; uniformData[93] = SUN_Y; uniformData[94] = SUN_Z; uniformData[95] = 0.0;
+    device.queue.writeBuffer(uniformBuffer, 0, uniformData);
+
+    const commandEncoder = device.createCommandEncoder();
+
+    // 1. Compute Pass: GPU並列で物理・風計算
+    const computePass = commandEncoder.beginComputePass();
+    computePass.setPipeline(computePipeline);
+    computePass.setBindGroup(0, bindGroup);
+    computePass.dispatchWorkgroups(Math.ceil(params.count / 128));
+    computePass.end();
+
+    // 計算結果を頂点シェーダ用バッファへコピー（同一バッファの読み書き競合回避）
+    const activeBytes = params.count * STRIDE_FLOATS * 4;
+    commandEncoder.copyBufferToBuffer(bladeStorageBuffer, 0, bladeReadBuffer, 0, activeBytes);
+
+    // 2. Render Pass: 空・地面 ＋ 草インスタンシング描画
+    const colorView = context.getCurrentTexture().createView();
+    const renderPass = commandEncoder.beginRenderPass({
+      colorAttachments: [{
+        view: colorView,
+        clearValue: { r: 0.05, g: 0.08, b: 0.06, a: 1.0 },
+        loadOp: 'clear',
+        storeOp: 'store'
+      }],
+      depthStencilAttachment: {
+        view: depthTextureView,
+        depthClearValue: 1.0,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'store'
+      }
+    });
+
+    renderPass.setBindGroup(0, bindGroup);
+
+    // 背景（空・遠山）
+    renderPass.setPipeline(skyPipeline);
+    renderPass.draw(3, 1, 0, 0);
+
+    // 地面プレーン（通常深度書き込み）
+    renderPass.setPipeline(groundPipeline);
+    renderPass.draw(4, 1, 0, 0);
+
+    // 草インスタンス（3Dポリゴン=8頂点, ベジェリボン=14頂点）
+    renderPass.setPipeline(grassPipeline);
+    const vertsPerBlade = params.meshMode === 'bezier' ? 14 : 8;
+    renderPass.draw(vertsPerBlade, params.count, 0, 0);
+
+    renderPass.end();
+    device.pushErrorScope('validation');
+    const cmdBuf = commandEncoder.finish();
+    device.queue.submit([cmdBuf]);
+    device.popErrorScope().then((err) => {
+      if (err) {
+        showError('WebGPU バリデーション詳細: ' + err.message);
+      }
+    });
+
+    requestAnimationFrame(frame);
+  }
+
+  // Uniform Buffer サイズをパレット全要素収まる 96 floats (384 bytes) に修正
+  setupMobileUI();
+  bindUI();
+  if (isMobileDevice) {
+    document.getElementById('p-resMode').value = params.resMode;
+    document.getElementById('p-count').value = params.count;
+    document.getElementById('val-count').textContent = params.count;
+  }
+  updateBadges();
+  updateAngleBadges();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
