@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Onsen Duck Golf v9 - 18 Procedural Onsens</title>
+<title>温泉アヒルちゃんゴルフ v9.19 - Fixed Offscreen Indicator</title>
 <style>
   * {
     box-sizing: border-box;
@@ -186,7 +186,7 @@
 <body>
 <div class="frame">
   <div class="header">
-    <div class="title">♨ 露天風呂アヒル・パッティング 全18湯 (256×212)</div>
+    <div class="title">♨ 温泉アヒルちゃんゴルフ 全18湯 (256×212)</div>
     <div id="hud">湯: <span id="stageNum">1</span>/18 | 投石: <span id="strokes">0</span> | 累計: <span id="totalStrokes">0</span> | 距離: <span id="dist">--</span>m</div>
   </div>
   <div class="sub-status">
@@ -196,6 +196,23 @@
 
   <div class="canvas-wrap">
     <canvas id="screen" width="256" height="212"></canvas>
+
+    <!-- タイトル画面オーバーレイ -->
+    <div id="titleOverlay" class="overlay-msg show" style="background: radial-gradient(circle at center, rgba(16,24,32,0.12) 0%, rgba(16,24,32,0.52) 100%); justify-content: space-between; padding: 12px 10px 14px;">
+      <div style="margin-top: 2px;">
+        <div style="font-size: 10px; color: #ffe7a3; letter-spacing: 0.14em; text-shadow: 0 1px 4px #000; margin-bottom: 2px;">♨ 日替わり露天風呂波紋パッティング ♨</div>
+        <h1 style="margin: 0; font-size: clamp(20px, 5.2vw, 30px); color: #ffd859; -webkit-text-stroke: 1px #4a2508; text-shadow: 0 3px 0 #5c2e0a, 0 5px 12px rgba(0,0,0,0.85); letter-spacing: 0.04em; line-height: 1.15;">温泉アヒルちゃんゴルフ</h1>
+      </div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
+        <div style="display: flex; align-items: center; gap: 4px; background: rgba(16, 20, 26, 0.78); border: 1px solid rgba(255, 224, 138, 0.55); border-radius: 8px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.55);">
+          <label for="courseSeedInput" style="font-size: 10px; color: #ffe7a3; font-weight: bold; white-space: nowrap;">湯めぐり番号:</label>
+          <input id="courseSeedInput" type="text" inputmode="numeric" maxlength="12" placeholder="YYYYMMDD" style="width: 86px; background: #14181e; color: #fff; border: 1px solid #f4d078; border-radius: 4px; padding: 2px 5px; font-size: 11px; font-weight: bold; text-align: center; letter-spacing: 0.05em; user-select: text; -webkit-user-select: text;" />
+          <button id="todaySeedBtn" type="button" style="font-size: 10px; padding: 2px 6px; background: #2e4a5e; border-color: #6bb2e0; color: #e8f6ff;">今日</button>
+        </div>
+        <button id="startGameBtn" style="font-size: 14px; padding: 7px 24px; background: linear-gradient(180deg, #ff9d3b 0%, #d96b14 100%); border: 2px solid #ffe08a; border-radius: 999px; color: #fff; font-weight: bold; box-shadow: 0 4px 14px rgba(0,0,0,0.65); letter-spacing: 0.08em;">♨ 入浴スタート（全18湯）</button>
+        <div style="font-size: 9px; color: #f2efe9; text-shadow: 0 1px 4px #000;">※同じ番号（日付など）を入れると同じ18湯を再現できます</div>
+      </div>
+    </div>
 
     <!-- クリア時オーバーレイ -->
     <div id="clearOverlay" class="overlay-msg">
@@ -214,7 +231,7 @@
 
   <div class="controls">
     <div class="btn-group">
-      <button id="swapCamGesturesBtn" class="cam-swap-btn">2本指:回転 / 3本指:平行 ⇄</button>
+      <button id="swapCamGesturesBtn" class="cam-swap-btn">1本指:平行 / 2本指:回転 ⇄</button>
     </div>
     <div class="btn-group">
       <button class="stone-btn active" data-type="0">小石</button>
@@ -226,18 +243,22 @@
       <button id="camResetBtn">オスへ</button>
       <button id="obDeclareBtn" class="ob-btn" title="足場に乗り上げた時などに＋1打で打ち直し">OB宣言</button>
       <button id="stageResetBtn">湯をやり直し</button>
+      <button id="backTitleBtn">タイトル</button>
     </div>
   </div>
   <div class="hint" id="hintText">
-    投石: <b>1本指</b>で着水点を狙って離す／カメラ: <b>2本指</b>＝回転＆ズーム / <b>3本指</b>＝平行移動（2・3本指入替OK）<br>
-    ※<b>排水溝</b>に落ちると即OB！<b>乾いた足場</b>に乗り上げたら大波で戻すか「OB宣言」で打ち直し
+    投石: 湯面を<b>タップ(クリック)</b>ですぐ投石／カメラ: <b>1本指スワイプ</b>＝平行移動 / <b>2本指</b>＝回転＆ズーム（1・2本指入替OK）<br>
+    ※<b>排水溝は平石の水切り滑走で越えるのが基本！</b>（小石・大岩は極一瞬しか耐えられず吸い込まれる／超高速連打なら突破可）<b>乾いた足場</b>は「OB宣言」か大波で復帰
   </div>
 </div>
 
 <script>
 (() => {
   window.addEventListener('contextmenu', e => e.preventDefault(), { passive: false });
-  document.addEventListener('selectstart', e => e.preventDefault(), { passive: false });
+  document.addEventListener('selectstart', e => {
+    if (e.target && e.target.id === 'courseSeedInput') return;
+    e.preventDefault();
+  }, { passive: false });
   document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 
   // MSX解像度 (256 x 212) フルカラーCPUラスタライザ
@@ -257,28 +278,74 @@
   let hPrev = new Float32Array(GRID * GRID);
   let hNext = new Float32Array(GRID * GRID);
 
-  // セル種別:
-  // 0: 湯船（お湯あり）
-  // 1: 外周の岩場・陸地（壁）
-  // 2: 湯船内の岩障害物（壁）
-  // 3: お湯のない乾いた足場（島・浅瀬・渡り石。勢い余ると乗り上げ、大波で押し戻せる）
-  // 4: 排水溝（お湯が流れ落ちる穴。吸い込まれると即OB）
   const cellType = new Uint8Array(GRID * GRID);
 
-  // ゲーム状態（全18温泉）
+  // ゲーム状態（全18温泉・日替わり＆番号指定シード対応）
   const TOTAL_STAGES = 18;
+  let isTitleScreen = true;
+  let titleDemoTimer = 0;
+  let currentCourseCode = "";
+  let currentCourseSeedBase = 20261129;
   let stage = 1;
+
+  function getTodayCode() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}${m}${day}`;
+  }
+
+  function hashCourseCode(codeStr) {
+    const clean = String(codeStr || '').trim();
+    if (/^\d+$/.test(clean)) {
+      let n = parseInt(clean, 10) >>> 0;
+      n = Math.imul(n ^ (n >>> 16), 0x45d9f3b) >>> 0;
+      n = Math.imul(n ^ (n >>> 16), 0x45d9f3b) >>> 0;
+      return (n ^ (n >>> 16)) >>> 0;
+    }
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < clean.length; i++) {
+      h ^= clean.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function setCourseCode(rawCode) {
+    const trimmed = String(rawCode || '').trim();
+    currentCourseCode = trimmed !== '' ? trimmed : getTodayCode();
+    currentCourseSeedBase = hashCourseCode(currentCourseCode);
+    const inp = document.getElementById('courseSeedInput');
+    if (inp && inp.value !== currentCourseCode) {
+      inp.value = currentCourseCode;
+    }
+  }
   let strokes = 0;
   let totalStrokes = 0;
   let cleared = false;
   let isOB = false;
-  let selectedStone = 0; // 0: 小石, 1: 平石, 2: 大岩
+  let selectedStone = 0;
 
-  // ステージ初期配置（OB復帰用）
+  const CHAIN_WINDOW_SEC = 0.22;
+  let chainTimer = 0;
+  let lastThrowTimeSec = -999;
+
   let stageInitMale = { x: 0, z: 0, yaw: 0 };
   let stageInitFemale = { x: 0, z: 0, yaw: 0 };
+  let stageWaypoints = [];
 
-  // カップル成立カットシーン演出状態
+  const introPan = {
+    active: false,
+    timer: 0,
+    holdDuration: 0.75,
+    panDuration: 2.15,
+    startX: 0,
+    startZ: 0,
+    endX: 0,
+    endZ: 0
+  };
+
   const cutscene = {
     active: false,
     timer: 0,
@@ -296,25 +363,22 @@
     resultShown: false
   };
 
-  let swapTwoThree = false;
+  let swapOneTwo = false;
 
-  // アヒル状態（onPlatform: 乾いた足場に乗り上げているか）
-  const maleDuck = { x: -5, z: 5, vx: 0, vz: 0, yaw: -0.7, bob: 0, onPlatform: false, yLift: 0 };
-  const femaleDuck = { x: 5, z: -5, vx: 0, vz: 0, yaw: 2.3, bob: 0, onPlatform: false, yLift: 0 };
+  const maleDuck = { x: -5, z: 5, vx: 0, vz: 0, yaw: -0.7, bob: 0, onPlatform: false, yLift: 0, flatSkipGrace: 0, drainGrace: 0 };
+  const femaleDuck = { x: 5, z: -5, vx: 0, vz: 0, yaw: 2.3, bob: 0, onPlatform: false, yLift: 0, flatSkipGrace: 0, drainGrace: 0 };
 
-  // ステージ構成オブジェクト
   let flyingStones = [];
   let waveImpulses = [];
   let droplets = [];
   let steams = [];
-  let rocks = [];       // 湯船内の岩
-  let platforms = [];   // お湯のない足場（円形・楕円・長方形デッキ）
-  let drains = [];      // 排水溝（お湯が流れ出る穴）
+  let rocks = [];
+  let platforms = [];
+  let drains = [];
   let trees = [];
-  let rimRocks = [];    // 輪郭に沿った外周岩
+  let rimRocks = [];
   let currentOnsenTitle = "";
 
-  // カメラ設定
   const cam = {
     targetX: 0, targetY: 0.2, targetZ: 0,
     yaw: 0.55,
@@ -329,11 +393,15 @@
   let lastMouse = { x: 0, y: 0 };
 
   let activeTouchMode = null;
+  let prevOnePos = null;
   let prevTwoCenter = null;
   let prevTwoDist = 0;
-  let prevThreeCenter = null;
 
-  // 決定論的擬似乱数 (Mulberry32)
+  const TAP_MOVE_THRESHOLD = 4.5;
+  let tapStartPos = null;
+  let tapMoved = false;
+  let touchStartTime = 0;
+
   function createRng(seed) {
     let a = seed >>> 0;
     return function() {
@@ -345,7 +413,6 @@
     };
   }
 
-  // 環境テクスチャ（周囲の紅葉・常緑樹と空のReflection Map）
   const envW = 256, envH = 128;
   const envMap = new Uint32Array(envW * envH);
   function buildEnvMap() {
@@ -394,7 +461,6 @@
   }
   buildEnvMap();
 
-  // ==================== プロシージャル18温泉ジェネレータ ====================
   const ONSEN_NAMES = [
     "ひょうたんの湯", "三日月渓谷の湯", "くの字岩風呂", "うずしおの湯",
     "飛び石の秘湯", "S字せせらぎの湯", "双子島の湯", "迷い沢の露天",
@@ -403,8 +469,8 @@
     "雲海パノラマの湯", "極楽・大露天風呂"
   ];
 
-  let poolLobes = [];    // { x, z, rx, rz, rot }
-  let poolChannels = []; // { x1, z1, x2, z2, width }
+  let poolLobes = [];
+  let poolChannels = [];
 
   function distToSegment(px, pz, x1, z1, x2, z2) {
     const vx = x2 - x1, vz = z2 - z1;
@@ -465,8 +531,12 @@
   }
 
   function generateProceduralStage(stg) {
-    const rng = createRng(20261129 + stg * 7919);
-    currentOnsenTitle = `第${stg}湯：${ONSEN_NAMES[(stg - 1) % ONSEN_NAMES.length]}`;
+    const seed = (currentCourseSeedBase ^ Math.imul(stg, 2654435761)) >>> 0;
+    const rng = createRng(seed);
+    const nameOffset = currentCourseSeedBase % ONSEN_NAMES.length;
+    const nameStep = (currentCourseSeedBase % 5 === 0) ? 7 : 5;
+    const nameIdx = (nameOffset + (stg - 1) * nameStep) % ONSEN_NAMES.length;
+    currentOnsenTitle = `[#${currentCourseCode}] 第${stg}湯：${ONSEN_NAMES[nameIdx]}`;
     document.getElementById('onsenName').textContent = currentOnsenTitle;
 
     poolLobes = [];
@@ -476,7 +546,15 @@
     drains = [];
     rimRocks = [];
 
-    const archetype = (stg - 1) % 6;
+    const archetypeOrder = [0, 1, 2, 3, 4, 5];
+    const orderRng = createRng((currentCourseSeedBase ^ 0x9e3779b9) >>> 0);
+    for (let i = archetypeOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(orderRng() * (i + 1));
+      const tmp = archetypeOrder[i];
+      archetypeOrder[i] = archetypeOrder[j];
+      archetypeOrder[j] = tmp;
+    }
+    const archetype = archetypeOrder[(stg - 1) % 6];
     const rotBase = rng() * Math.PI * 2;
     const rotPt = (x, z, ang = rotBase) => ({
       x: x * Math.cos(ang) - z * Math.sin(ang),
@@ -488,7 +566,6 @@
     let waypoints = [];
 
     if (archetype === 0) {
-      // 【いびつなひょうたん・S字屈曲湯】
       const pts = [
         rotPt(-10.5,  9.5),
         rotPt(-5.5,   2.0),
@@ -515,7 +592,6 @@
       startMale = pts[0];
       startFemale = pts[pts.length - 1];
     } else if (archetype === 1) {
-      // 【U字・馬蹄形の秘湯】
       const pts = [
         rotPt(-9.0, -7.5),
         rotPt(-9.5,  3.5),
@@ -543,7 +619,6 @@
       startMale = pts[0];
       startFemale = pts[pts.length - 1];
     } else if (archetype === 2) {
-      // 【広間＋細長い渡り水路＋奥の隠れ湯】
       const p0 = rotPt(-9.5, 8.5);
       const p1 = rotPt(-3.0, 3.0);
       const p2 = rotPt( 4.0, -3.5);
@@ -559,7 +634,6 @@
       startMale = p0;
       startFemale = p3;
     } else if (archetype === 3) {
-      // 【三日月・C字カーブ大露天】
       const steps = 6;
       const R = 9.5;
       for (let i = 0; i < steps; i++) {
@@ -584,7 +658,6 @@
       startMale = waypoints[0];
       startFemale = waypoints[waypoints.length - 1];
     } else if (archetype === 4) {
-      // 【二股分岐の露天風呂】
       const pStart = rotPt(-10.0, 0.0);
       const pTop   = rotPt(  0.0, 8.5);
       const pBot   = rotPt(  0.0,-8.5);
@@ -601,7 +674,6 @@
       startMale = pStart;
       startFemale = pEnd;
     } else {
-      // 【ランダム多角連結の秘湯】
       const count = 5 + (stg % 2);
       for (let i = 0; i < count; i++) {
         const t = i / (count - 1);
@@ -638,7 +710,6 @@
       femaleDuck.yaw = Math.atan2(prevWp.x - femaleDuck.x, prevWp.z - femaleDuck.z);
     }
 
-    // 1. 乾いた足場（お湯のない平岩島・木製デッキ）
     const numPlatforms = Math.min(4, 1 + Math.floor((stg + 1) / 3));
     for (let attempt = 0; attempt < 60 && platforms.length < numPlatforms; attempt++) {
       const px = (rng() - 0.5) * (POOL_HALF * 1.45);
@@ -663,7 +734,6 @@
       });
     }
 
-    // 2. 排水溝（お湯が流れ出る穴）
     const numDrains = Math.min(4, 1 + Math.floor(stg / 3));
     for (let attempt = 0; attempt < 90 && drains.length < numDrains; attempt++) {
       const dx = (rng() - 0.5) * (POOL_HALF * 1.65);
@@ -692,13 +762,12 @@
       drains.push({
         x: dx,
         z: dz,
-        r: 0.78,
-        pullRadius: 2.35,
+        r: 0.88,
+        pullRadius: 2.55,
         rot: rng() * Math.PI
       });
     }
 
-    // 3. 湯船内の岩障害物
     const numRocks = Math.min(5, Math.floor(stg / 2));
     for (let attempt = 0; attempt < 80 && rocks.length < numRocks; attempt++) {
       const rx = (rng() - 0.5) * (POOL_HALF * 1.5);
@@ -723,7 +792,6 @@
       });
     }
 
-    // 4. グリッドセル種別(cellType)を焼き込み、輪郭に沿って外周岩(rimRocks)を自動配置
     cellType.fill(1);
     for (let z = 0; z < GRID; z++) {
       const wz = -POOL_HALF + (z + 0.5) * CELL_SIZE;
@@ -800,11 +868,13 @@
       }
     }
 
+    stageWaypoints = waypoints.map(pt => ({ x: pt.x, z: pt.z }));
     stageInitMale = { x: maleDuck.x, z: maleDuck.z, yaw: maleDuck.yaw };
     stageInitFemale = { x: femaleDuck.x, z: femaleDuck.z, yaw: femaleDuck.yaw };
   }
 
   function focusCameraOn(wx, wz, immediate = false) {
+    introPan.active = false;
     cam.targetX = wx;
     cam.targetY = 0.2;
     cam.targetZ = wz;
@@ -818,10 +888,158 @@
     focusCameraOn(maleDuck.x, maleDuck.z, true);
   }
 
+  function startIntroCameraPan() {
+    introPan.active = true;
+    introPan.timer = 0;
+    introPan.startX = femaleDuck.x;
+    introPan.startZ = femaleDuck.z;
+    introPan.endX = maleDuck.x;
+    introPan.endZ = maleDuck.z;
+
+    cam.yaw = 0.55;
+    cam.pitch = 0.74;
+    cam.dist = 16.5;
+    cam.targetX = introPan.startX;
+    cam.targetY = 0.2;
+    cam.targetZ = introPan.startZ;
+    isAiming = false;
+    aimTargetWorld = null;
+  }
+
+  function setupTitleScene() {
+    if (!currentCourseCode) {
+      setCourseCode(getTodayCode());
+    }
+    isTitleScreen = true;
+    titleDemoTimer = 0;
+    cleared = false;
+    isOB = false;
+    chainTimer = 0;
+    introPan.active = false;
+    cutscene.active = false;
+    isAiming = false;
+    aimTargetWorld = null;
+
+    document.getElementById('titleOverlay').classList.add('show');
+    document.getElementById('clearOverlay').classList.remove('show');
+    document.getElementById('obOverlay').classList.remove('show');
+    document.getElementById('onsenName').textContent = "タイトル：丸い露天の秘湯";
+    document.getElementById('duckStatus').textContent = "状態: オスとメスがのんびり遊泳中";
+    document.getElementById('stageNum').textContent = "1";
+    document.getElementById('strokes').textContent = "0";
+    document.getElementById('totalStrokes').textContent = "0";
+    document.getElementById('dist').textContent = "--";
+
+    hCurr.fill(0); hPrev.fill(0); hNext.fill(0);
+    flyingStones = [];
+    waveImpulses = [];
+    droplets = [];
+    poolLobes = [];
+    poolChannels = [];
+    rocks = [];
+    platforms = [];
+    drains = [];
+    rimRocks = [];
+
+    const R = 9.6;
+    poolLobes.push({ x: 0, z: 0, rx: R, rz: R, rot: 0 });
+
+    rocks = [
+      { x: -3.2, z: -2.4, r: 1.85, h: 1.45 },
+      { x:  3.6, z:  2.2, r: 1.65, h: 1.30 },
+      { x: -0.6, z:  4.3, r: 0.78, h: 0.62 },
+      { x:  2.5, z: -3.8, r: 0.85, h: 0.68 },
+      { x: -4.6, z:  2.6, r: 0.72, h: 0.56 },
+      { x:  0.4, z: -0.5, r: 0.92, h: 0.72 }
+    ];
+
+    cellType.fill(1);
+    for (let z = 0; z < GRID; z++) {
+      const wz = -POOL_HALF + (z + 0.5) * CELL_SIZE;
+      for (let x = 0; x < GRID; x++) {
+        const wx = -POOL_HALF + (x + 0.5) * CELL_SIZE;
+        const idx = z * GRID + x;
+        if (!isInsidePoolShape(wx, wz)) {
+          cellType[idx] = 1;
+          continue;
+        }
+        let hitRock = false;
+        for (let i = 0; i < rocks.length; i++) {
+          const rk = rocks[i];
+          if (Math.hypot(wx - rk.x, wz - rk.z) < rk.r * 0.88) {
+            hitRock = true;
+            break;
+          }
+        }
+        cellType[idx] = hitRock ? 2 : 0;
+      }
+    }
+
+    const rng = createRng(77777);
+    const rimCount = 34;
+    for (let i = 0; i < rimCount; i++) {
+      const a = (i / rimCount) * Math.PI * 2;
+      const rr = R + 0.45 + (rng() - 0.5) * 0.35;
+      rimRocks.push({
+        x: Math.cos(a) * rr,
+        z: Math.sin(a) * rr,
+        radius: 0.95 + rng() * 0.45,
+        height: 0.68 + rng() * 0.45,
+        yaw: a + rng() * 1.2,
+        tone: 84 + ((i * 11) % 34)
+      });
+    }
+
+    if (trees.length === 0) {
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2 + 0.12;
+        const dist = POOL_HALF + 2.2 + (i % 4) * 1.4;
+        trees.push({
+          x: Math.cos(ang) * dist,
+          z: Math.sin(ang) * dist,
+          height: 4.5 + (i % 3) * 1.4,
+          radius: 1.7 + (i % 2) * 0.5,
+          isAutumn: (i % 3 === 0)
+        });
+      }
+    }
+
+    maleDuck.x = -5.5; maleDuck.z = 0.0; maleDuck.vx = 0; maleDuck.vz = 0; maleDuck.yaw = 0.2;
+    maleDuck.onPlatform = false; maleDuck.yLift = 0; maleDuck.flatSkipGrace = 0; maleDuck.drainGrace = 0;
+
+    femaleDuck.x = 5.5; femaleDuck.z = 0.0; femaleDuck.vx = 0; femaleDuck.vz = 0; femaleDuck.yaw = Math.PI;
+    femaleDuck.onPlatform = false; femaleDuck.yLift = 0; femaleDuck.flatSkipGrace = 0; femaleDuck.drainGrace = 0;
+
+    steams = [];
+    for (let i = 0; i < 36; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rad = Math.random() * (R - 1.2);
+      steams.push({
+        x: Math.cos(a) * rad,
+        y: 0.2 + Math.random() * 2.5,
+        z: Math.sin(a) * rad,
+        vy: 0.30 + Math.random() * 0.30,
+        size: 1.35 + Math.random() * 1.40,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    cam.targetX = 0;
+    cam.targetY = 0.2;
+    cam.targetZ = 0;
+    cam.yaw = 0.35;
+    cam.pitch = 0.72;
+    cam.dist = 18.2;
+  }
+
   function initStage(stg, resetTotal = false) {
+    isTitleScreen = false;
+    document.getElementById('titleOverlay').classList.remove('show');
     if (resetTotal) totalStrokes = 0;
     cleared = false;
     isOB = false;
+    chainTimer = 0;
+    lastThrowTimeSec = -999;
     cutscene.active = false;
     cutscene.timer = 0;
     cutscene.wipeScale = 1.0;
@@ -842,8 +1060,8 @@
 
     generateProceduralStage(stg);
 
-    maleDuck.vx = 0; maleDuck.vz = 0; maleDuck.onPlatform = false; maleDuck.yLift = 0;
-    femaleDuck.vx = 0; femaleDuck.vz = 0; femaleDuck.onPlatform = false; femaleDuck.yLift = 0;
+    maleDuck.vx = 0; maleDuck.vz = 0; maleDuck.onPlatform = false; maleDuck.yLift = 0; maleDuck.flatSkipGrace = 0; maleDuck.drainGrace = 0;
+    femaleDuck.vx = 0; femaleDuck.vz = 0; femaleDuck.onPlatform = false; femaleDuck.yLift = 0; femaleDuck.flatSkipGrace = 0; femaleDuck.drainGrace = 0;
 
     steams = [];
     for (let i = 0; i < 42; i++) {
@@ -863,38 +1081,139 @@
       });
     }
 
-    cam.yaw = 0.55;
-    focusCameraOn(maleDuck.x, maleDuck.z, true);
+    startIntroCameraPan();
     updateHUD();
+  }
+
+  function isSafeDropSpot(wx, wz, otherDuck) {
+    if (!isInsidePoolShape(wx, wz)) return false;
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      if (!isInsidePoolShape(wx + Math.cos(ang) * 0.85, wz + Math.sin(ang) * 0.85)) {
+        return false;
+      }
+    }
+    if (isOnPlatform(wx, wz, 0.75)) return false;
+    if (isInDrain(wx, wz, 1.95)) return false;
+    for (let i = 0; i < rocks.length; i++) {
+      const rk = rocks[i];
+      if (Math.hypot(wx - rk.x, wz - rk.z) < rk.r + 0.90) return false;
+    }
+    if (otherDuck && Math.hypot(wx - otherDuck.x, wz - otherDuck.z) < 1.85) return false;
+    return true;
+  }
+
+  function findSafeDropPosition(obX, obZ, targetStartX, targetStartZ, fallbackPos, otherDuck, preferStartOrder) {
+    const toStartX = targetStartX - obX;
+    const toStartZ = targetStartZ - obZ;
+    const distToStart = Math.hypot(toStartX, toStartZ);
+    const baseAng = distToStart > 0.1
+      ? Math.atan2(toStartZ, toStartX)
+      : Math.atan2(fallbackPos.z - obZ, fallbackPos.x - obX);
+
+    const distSteps = [1.8, 2.4, 3.0, 3.6, 4.3, 5.0, 5.8, 6.6];
+    const angleOffsets = [
+      0,
+      0.26, -0.26,
+      0.52, -0.52,
+      0.82, -0.82,
+      1.15, -1.15,
+      1.50, -1.50
+    ];
+
+    for (let dIdx = 0; dIdx < distSteps.length; dIdx++) {
+      const r = distSteps[dIdx];
+      for (let aIdx = 0; aIdx < angleOffsets.length; aIdx++) {
+        const ang = baseAng + angleOffsets[aIdx];
+        const cx = obX + Math.cos(ang) * r;
+        const cz = obZ + Math.sin(ang) * r;
+        if (isSafeDropSpot(cx, cz, otherDuck)) {
+          return { x: cx, z: cz };
+        }
+      }
+    }
+
+    if (stageWaypoints && stageWaypoints.length > 0) {
+      let nearestIdx = 0;
+      let minD = Infinity;
+      for (let i = 0; i < stageWaypoints.length; i++) {
+        const d = Math.hypot(stageWaypoints[i].x - obX, stageWaypoints[i].z - obZ);
+        if (d < minD) {
+          minD = d;
+          nearestIdx = i;
+        }
+      }
+      if (preferStartOrder) {
+        for (let i = nearestIdx; i >= 0; i--) {
+          const wp = stageWaypoints[i];
+          if (isSafeDropSpot(wp.x, wp.z, otherDuck)) {
+            return { x: wp.x, z: wp.z };
+          }
+        }
+      } else {
+        for (let i = nearestIdx; i < stageWaypoints.length; i++) {
+          const wp = stageWaypoints[i];
+          if (isSafeDropSpot(wp.x, wp.z, otherDuck)) {
+            return { x: wp.x, z: wp.z };
+          }
+        }
+      }
+    }
+
+    return { x: fallbackPos.x, z: fallbackPos.z };
   }
 
   function recoverFromOB() {
     isOB = false;
+    chainTimer = 0;
     document.getElementById('obOverlay').classList.remove('show');
     strokes += 1;
     totalStrokes += 1;
 
-    maleDuck.x = stageInitMale.x;
-    maleDuck.z = stageInitMale.z;
-    maleDuck.yaw = stageInitMale.yaw;
-    maleDuck.vx = 0;
-    maleDuck.vz = 0;
-    maleDuck.onPlatform = false;
-    maleDuck.yLift = 0;
-
-    if (femaleDuck.onPlatform || isInDrain(femaleDuck.x, femaleDuck.z, 0.3)) {
-      femaleDuck.x = stageInitFemale.x;
-      femaleDuck.z = stageInitFemale.z;
-      femaleDuck.yaw = stageInitFemale.yaw;
+    if (femaleDuck.onPlatform || isInDrain(femaleDuck.x, femaleDuck.z, 0.35)) {
+      const safeFem = findSafeDropPosition(
+        femaleDuck.x, femaleDuck.z,
+        stageInitFemale.x, stageInitFemale.z,
+        stageInitFemale,
+        maleDuck,
+        false
+      );
+      femaleDuck.x = safeFem.x;
+      femaleDuck.z = safeFem.z;
+      femaleDuck.yaw = Math.atan2(maleDuck.x - femaleDuck.x, maleDuck.z - femaleDuck.z);
       femaleDuck.vx = 0;
       femaleDuck.vz = 0;
       femaleDuck.onPlatform = false;
       femaleDuck.yLift = 0;
+      femaleDuck.flatSkipGrace = 0;
+      femaleDuck.drainGrace = 0;
     }
+
+    const maleNeedsDrop = maleDuck.onPlatform || isInDrain(maleDuck.x, maleDuck.z, 0.85) || !isSafeDropSpot(maleDuck.x, maleDuck.z, femaleDuck);
+    if (maleNeedsDrop) {
+      const safeMale = findSafeDropPosition(
+        maleDuck.x, maleDuck.z,
+        stageInitMale.x, stageInitMale.z,
+        stageInitMale,
+        femaleDuck,
+        true
+      );
+      maleDuck.x = safeMale.x;
+      maleDuck.z = safeMale.z;
+      maleDuck.yaw = Math.atan2(femaleDuck.x - maleDuck.x, femaleDuck.z - maleDuck.z);
+    }
+
+    maleDuck.vx = 0;
+    maleDuck.vz = 0;
+    maleDuck.onPlatform = false;
+    maleDuck.yLift = 0;
+    maleDuck.flatSkipGrace = 0;
+    maleDuck.drainGrace = 0;
 
     flyingStones = [];
     waveImpulses = [];
     hCurr.fill(0); hPrev.fill(0); hNext.fill(0);
+    splashAt(maleDuck.x, maleDuck.z, 0.25, 1.1, 0, 0, 0, false);
     focusCameraOn(maleDuck.x, maleDuck.z, true);
     updateHUD();
   }
@@ -909,6 +1228,14 @@
     updateHUD();
   }
 
+  function isDuckDrainSafe(d) {
+    if (chainTimer > 0) return true;
+    if (d.drainGrace > 0) return true;
+    const spd = Math.hypot(d.vx, d.vz);
+    if (d.flatSkipGrace > 0.05 && spd > 1.25) return true;
+    return false;
+  }
+
   function updateHUD() {
     document.getElementById('strokes').textContent = strokes;
     document.getElementById('totalStrokes').textContent = totalStrokes;
@@ -918,6 +1245,12 @@
     const statusEl = document.getElementById('duckStatus');
     if (isOB) {
       statusEl.innerHTML = '<span class="warn-badge">状態: 排水溝に流された！(OB)</span>';
+    } else if (introPan.active) {
+      statusEl.innerHTML = '<span style="color:#f4d078;font-weight:bold;">コース確認中…（メス → オスへ移動）</span>';
+    } else if (chainTimer > 0) {
+      statusEl.innerHTML = '<span style="color:#7ae8ff;font-weight:bold;">状態: 超連打回避中！</span>';
+    } else if (maleDuck.flatSkipGrace > 0.05 && Math.hypot(maleDuck.vx, maleDuck.vz) > 1.25) {
+      statusEl.innerHTML = '<span style="color:#ffe27a;font-weight:bold;">状態: 平石・水切り滑走中！（排水口横断OK）</span>';
     } else if (maleDuck.onPlatform) {
       statusEl.innerHTML = '<span class="warn-badge">状態: 足場に乗り上げ中！(大波で戻すかOB宣言)</span>';
     } else if (femaleDuck.onPlatform) {
@@ -927,9 +1260,9 @@
     }
   }
 
-  // カップル成立カットシーン開始
   function startCoupleCutscene() {
     cleared = true;
+    introPan.active = false;
     isAiming = false;
     aimTargetWorld = null;
     cutscene.active = true;
@@ -986,7 +1319,7 @@
     cam.pitch = 0.14;
     cam.dist = 2.85;
 
-    splashAt(cutscene.centerX, cutscene.centerZ, 0.45, 1.8, 0);
+    splashAt(cutscene.centerX, cutscene.centerZ, 0.45, 1.8, 0, 0, 0, false);
 
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -1010,7 +1343,7 @@
     return a + diff * t;
   }
 
-  function splashAt(wx, wz, strength, radius, pushPower, dirBiasX = 0, dirBiasZ = 0) {
+  function splashAt(wx, wz, strength, radius, pushPower, dirBiasX = 0, dirBiasZ = 0, isFlatSkip = false, advanceDist = 0, aimPrecision = 0, stoneType = 0) {
     const gx = Math.floor((wx + POOL_HALF) / CELL_SIZE);
     const gz = Math.floor((wz + POOL_HALF) / CELL_SIZE);
     const radCells = Math.ceil(radius / CELL_SIZE);
@@ -1036,11 +1369,15 @@
       z: wz,
       radius: 0.25,
       maxRadius: radius * 3.5,
-      speed: 7.4,
+      speed: isFlatSkip ? 8.8 : 7.4,
       pushPower: pushPower,
       strength: strength,
       dirBiasX: dirBiasX,
       dirBiasZ: dirBiasZ,
+      isFlatSkip: isFlatSkip,
+      advanceDist: advanceDist,
+      aimPrecision: aimPrecision,
+      stoneType: stoneType,
       hitMale: false,
       hitFemale: false
     });
@@ -1108,11 +1445,15 @@
   }
 
   function updatePhysics(dt, time) {
+    if (chainTimer > 0) {
+      chainTimer = Math.max(0, chainTimer - dt);
+    }
+
     if (Math.random() < 0.4) {
       const rx = (Math.random() - 0.5) * POOL_HALF * 1.8;
       const rz = (Math.random() - 0.5) * POOL_HALF * 1.8;
       if (isInsidePoolShape(rx, rz) && !isOnPlatform(rx, rz, 0.2)) {
-        splashAt(rx, rz, 0.016, 0.65, 0);
+        splashAt(rx, rz, 0.016, 0.65, 0, 0, 0, false);
       }
     }
 
@@ -1146,7 +1487,117 @@
       }
     }
 
-    // ==================== カップル成立カットシーン進行 ====================
+    if (isTitleScreen) {
+      titleDemoTimer += dt;
+      if (!mouseAction && !activeTouchMode) {
+        cam.yaw += dt * 0.14;
+      }
+
+      const swimList = [
+        { d: maleDuck,   t: titleDemoTimer * 0.42, rx: 6.4, rz: 5.8, phase: 0.0,  wobble: 1.35 },
+        { d: femaleDuck, t: titleDemoTimer * 0.37, rx: 5.6, rz: 6.3, phase: 2.85, wobble: 1.65 }
+      ];
+
+      for (let i = 0; i < swimList.length; i++) {
+        const item = swimList[i];
+        const d = item.d;
+        const goalX = Math.cos(item.t + item.phase) * item.rx + Math.sin(item.t * item.wobble) * 1.4;
+        const goalZ = Math.sin(item.t + item.phase) * item.rz + Math.cos(item.t * 1.15) * 1.4;
+
+        let ax = (goalX - d.x) * 1.8;
+        let az = (goalZ - d.z) * 1.8;
+
+        for (let r = 0; r < rocks.length; r++) {
+          const rk = rocks[r];
+          const dx = d.x - rk.x;
+          const dz = d.z - rk.z;
+          const dist = Math.hypot(dx, dz);
+          const avoidR = rk.r + 1.55;
+          if (dist < avoidR && dist > 0.001) {
+            const push = ((avoidR - dist) / avoidR) * 9.5;
+            ax += (dx / dist) * push;
+            az += (dz / dist) * push;
+          }
+        }
+
+        const other = (i === 0) ? femaleDuck : maleDuck;
+        const odx = d.x - other.x;
+        const odz = d.z - other.z;
+        const odist = Math.hypot(odx, odz);
+        if (odist < 1.8 && odist > 0.001) {
+          const push = ((1.8 - odist) / 1.8) * 5.0;
+          ax += (odx / odist) * push;
+          az += (odz / odist) * push;
+        }
+
+        const rFromCenter = Math.hypot(d.x, d.z);
+        if (rFromCenter > 7.6) {
+          const back = (rFromCenter - 7.6) * 6.0;
+          ax -= (d.x / rFromCenter) * back;
+          az -= (d.z / rFromCenter) * back;
+        }
+
+        d.vx = (d.vx + ax * dt) * Math.pow(0.28, dt);
+        d.vz = (d.vz + az * dt) * Math.pow(0.28, dt);
+        const spd = Math.hypot(d.vx, d.vz);
+        const maxSwimSpd = 1.65;
+        if (spd > maxSwimSpd) {
+          d.vx = (d.vx / spd) * maxSwimSpd;
+          d.vz = (d.vz / spd) * maxSwimSpd;
+        }
+
+        d.x += d.vx * dt;
+        d.z += d.vz * dt;
+
+        for (let r = 0; r < rocks.length; r++) {
+          const rk = rocks[r];
+          const dx = d.x - rk.x;
+          const dz = d.z - rk.z;
+          const dist = Math.hypot(dx, dz);
+          const minDist = rk.r + 0.62;
+          if (dist < minDist && dist > 0.001) {
+            d.x = rk.x + (dx / dist) * minDist;
+            d.z = rk.z + (dz / dist) * minDist;
+          }
+        }
+
+        if (spd > 0.15) {
+          const targetYaw = Math.atan2(d.vx, d.vz);
+          d.yaw = lerpAngle(d.yaw, targetYaw, Math.min(1, dt * 4.5));
+        }
+
+        const w = sampleWater(d.x, d.z);
+        d.bob = w.h;
+
+        if (Math.random() < 0.28) {
+          splashAt(d.x - Math.sin(d.yaw) * 0.35, d.z - Math.cos(d.yaw) * 0.35, 0.018, 0.55, 0, 0, 0, false);
+        }
+      }
+      return;
+    }
+
+    if (introPan.active) {
+      introPan.timer += dt;
+      const totalIntro = introPan.holdDuration + introPan.panDuration;
+      if (introPan.timer <= introPan.holdDuration) {
+        cam.targetX = introPan.startX;
+        cam.targetZ = introPan.startZ;
+      } else if (introPan.timer < totalIntro) {
+        const p = (introPan.timer - introPan.holdDuration) / introPan.panDuration;
+        const ease = p * p * (3.0 - 2.0 * p);
+        cam.targetX = introPan.startX + (introPan.endX - introPan.startX) * ease;
+        cam.targetZ = introPan.startZ + (introPan.endZ - introPan.startZ) * ease;
+      } else {
+        cam.targetX = introPan.endX;
+        cam.targetZ = introPan.endZ;
+        introPan.active = false;
+      }
+      maleDuck.bob = Math.sin(time * 3.0) * 0.012;
+      femaleDuck.bob = Math.sin(time * 3.0 + 1.1) * 0.012;
+      updateHUD();
+      return;
+    }
+
     if (cutscene.active) {
       cutscene.timer += dt;
       const t = cutscene.timer;
@@ -1197,7 +1648,7 @@
         cutscene.resultShown = true;
         if (stage >= TOTAL_STAGES) {
           document.getElementById('clearTitle').textContent = "全18湯 制覇おめでとう！";
-          document.getElementById('clearText').textContent = `全18温泉クリア！ 合計投石数: ${totalStrokes}回`;
+          document.getElementById('clearText').textContent = `湯めぐり番号 #${currentCourseCode} 全18温泉クリア！ 合計投石数: ${totalStrokes}回`;
           document.getElementById('nextBtn').textContent = "第1湯からもう一度";
         } else {
           document.getElementById('clearTitle').textContent = "カップルイン！";
@@ -1212,7 +1663,6 @@
 
     if (isOB) return;
 
-    // ==================== 飛翔中の石の更新 ====================
     for (let i = flyingStones.length - 1; i >= 0; i--) {
       const s = flyingStones[i];
       s.t += dt;
@@ -1239,34 +1689,75 @@
           continue;
         }
 
-        if (s.type === 1 && s.skips > 0) {
-          splashAt(s.x, s.z, 0.42, 1.15, 5.2, dirX, dirZ);
-          const skipDist = 2.6;
-          const nextX = s.tx + dirX * skipDist;
-          const nextZ = s.tz + dirZ * skipDist;
-          if (isInsidePoolShape(nextX, nextZ) && !isOnPlatform(nextX, nextZ, 0.1)) {
-            s.sx = s.tx;
-            s.sz = s.tz;
-            s.sy = 0.05;
-            s.tx = nextX;
-            s.tz = nextZ;
-            s.t = 0;
-            s.duration = 0.24;
-            s.arcHeight = 0.55;
-            s.skips--;
-            continue;
+        let hitDuckDirectly = false;
+        const ducksAll = [maleDuck, femaleDuck];
+        for (let k = 0; k < ducksAll.length; k++) {
+          const dk = ducksAll[k];
+          const hitR = s.type === 2 ? 0.24 : (s.type === 1 ? 0.20 : 0.18);
+          const dd = Math.hypot(dk.x - s.x, dk.z - s.z);
+          if (dd < hitR) {
+            hitDuckDirectly = true;
+            const nx = dd > 0.02 ? (dk.x - s.x) / dd : dirX;
+            const nz = dd > 0.02 ? (dk.z - s.z) / dd : dirZ;
+            const bonkSpeed = s.type === 2 ? 1.8 : 0.9;
+            dk.vx += (nx * 0.6 + dirX * 0.4) * bonkSpeed;
+            dk.vz += (nz * 0.6 + dirZ * 0.4) * bonkSpeed;
+            splashAt(s.x, s.z, 0.14, 0.70, 0.4, dirX, dirZ, false, 0, 0, s.type);
           }
         }
+        if (hitDuckDirectly) {
+          flyingStones.splice(i, 1);
+          continue;
+        }
 
-        const strength = s.type === 2 ? 0.98 : (s.type === 1 ? 0.45 : 0.64);
-        const radius   = s.type === 2 ? 2.5  : (s.type === 1 ? 1.25 : 1.48);
-        const pushPow  = s.type === 2 ? 13.2 : (s.type === 1 ? 5.8  : 8.6);
-        splashAt(s.x, s.z, strength, radius, pushPow, dirX, dirZ);
+        if (s.type === 1) {
+          const ap = s.aimPrecision || 0;
+          const totalSkips = s.initialSkips || 3;
+          const bounceIdx = totalSkips - (s.skips || 0);
+          const decay = Math.pow(0.76, bounceIdx);
+
+          const adv = (s.flatAdvanceDist || 1.4) * 0.55 * decay;
+          const pwr = (s.flatPushSpeed || 2.4) * 0.68 * decay;
+          const rad = (1.15 + ap * 0.65) * (0.85 + 0.15 * decay);
+          const str = (0.24 + ap * 0.26) * decay;
+          const isSkipWave = ap >= 0.20;
+
+          splashAt(
+            s.x, s.z, str, rad, pwr,
+            dirX * (0.55 + ap * 0.45),
+            dirZ * (0.55 + ap * 0.45),
+            isSkipWave, adv, ap, 1
+          );
+
+          if (s.skips > 0) {
+            const stepDist = 2.35 * Math.pow(0.78, bounceIdx);
+            const nextX = s.x + dirX * stepDist;
+            const nextZ = s.z + dirZ * stepDist;
+            if (isInsidePoolShape(nextX, nextZ) && !isOnPlatform(nextX, nextZ, 0.05)) {
+              s.skips -= 1;
+              s.sx = s.x;
+              s.sy = 0.05;
+              s.sz = s.z;
+              s.tx = nextX;
+              s.tz = nextZ;
+              s.t = 0;
+              s.duration = Math.max(0.11, 0.19 * Math.pow(0.84, bounceIdx));
+              s.arcHeight = Math.max(0.10, 0.34 * Math.pow(0.62, bounceIdx));
+              continue;
+            }
+          }
+          flyingStones.splice(i, 1);
+          continue;
+        }
+
+        const strength = s.type === 2 ? 0.98 : 0.52;
+        const radius   = s.type === 2 ? 2.55 : 1.35;
+        const pushPow  = s.type === 2 ? 10.6 : 4.35;
+        splashAt(s.x, s.z, strength, radius, pushPow, dirX, dirZ, false, 0, 0, s.type);
         flyingStones.splice(i, 1);
       }
     }
 
-    // ==================== 波の押し出し判定 ====================
     for (let i = waveImpulses.length - 1; i >= 0; i--) {
       const wv = waveImpulses[i];
       wv.radius += wv.speed * dt;
@@ -1280,30 +1771,63 @@
           const dz = d.z - wv.z;
           const dist = Math.hypot(dx, dz);
 
-          if (Math.abs(dist - wv.radius) < 0.92) {
+          const hitBand = wv.isFlatSkip ? 1.55 : 0.95;
+          const inFlatCaptureZone = wv.isFlatSkip && (dist < 2.25);
+          if (Math.abs(dist - wv.radius) < hitBand || inFlatCaptureZone) {
             if (dIdx === 0) wv.hitMale = true;
             else wv.hitFemale = true;
 
-            // 足場に乗り上げている場合：大波（strength >= 0.80 または近距離の強い波）なら押し戻せる
             if (d.onPlatform) {
               if (wv.strength < 0.80 && dist > 2.2) {
                 continue;
               }
             }
 
-            const falloff = Math.max(0.24, 1.0 - (dist / wv.maxRadius));
-            let nx = dist > 0.05 ? dx / dist : wv.dirBiasX;
-            let nz = dist > 0.05 ? dz / dist : wv.dirBiasZ;
-            nx = nx * 0.78 + wv.dirBiasX * 0.22;
-            nz = nz * 0.78 + wv.dirBiasZ * 0.22;
-            const nl = Math.hypot(nx, nz) || 1;
-            nx /= nl; nz /= nl;
-
             const roleMult = (dIdx === 0) ? 1.0 : 0.42;
             const rescueBoost = d.onPlatform ? 1.15 : 1.0;
-            const impulse = wv.pushPower * falloff * roleMult * rescueBoost;
-            d.vx += nx * impulse;
-            d.vz += nz * impulse;
+
+            if (wv.isFlatSkip) {
+              const falloff = Math.max(0.78, 1.0 - (dist / (wv.maxRadius * 1.25)) * 0.65);
+              const crossOffset = dx * (-wv.dirBiasZ) + dz * wv.dirBiasX;
+              const centerPull = Math.max(-1.2, Math.min(1.2, -crossOffset * 0.65 * (wv.aimPrecision || 0)));
+              const alignX = -wv.dirBiasZ * centerPull;
+              const alignZ =  wv.dirBiasX * centerPull;
+
+              const advSpeed = (wv.advanceDist || 0) * 1.15;
+              const targetSpeed = Math.max(wv.pushPower * 0.85, advSpeed) * falloff * roleMult * rescueBoost;
+              const alongSpd = d.vx * wv.dirBiasX + d.vz * wv.dirBiasZ;
+              const maxFlatSpd = (5.4 + (wv.aimPrecision || 0) * 1.2) * roleMult * rescueBoost;
+              const nextAlong = Math.min(
+                maxFlatSpd,
+                Math.max(alongSpd * 0.72 + targetSpeed * 0.78, targetSpeed)
+              );
+              d.vx = wv.dirBiasX * nextAlong + alignX;
+              d.vz = wv.dirBiasZ * nextAlong + alignZ;
+              d.flatSkipGrace = Math.max(d.flatSkipGrace, 0.85 + (wv.aimPrecision || 0) * 0.55);
+            } else {
+              const sweetDist = (wv.stoneType === 2) ? 1.50 : 0.85;
+              let distEfficiency = 1.0;
+              if (dist < sweetDist) {
+                distEfficiency = 0.78 + 0.22 * (dist / sweetDist);
+              } else {
+                const over = dist - sweetDist;
+                const span = Math.max(1.2, wv.maxRadius - sweetDist);
+                distEfficiency = Math.max(0.18, 1.0 - (over / span) * 0.84);
+              }
+
+              let nx = dist > 0.05 ? dx / dist : wv.dirBiasX;
+              let nz = dist > 0.05 ? dz / dist : wv.dirBiasZ;
+              nx = nx * 0.82 + wv.dirBiasX * 0.18;
+              nz = nz * 0.82 + wv.dirBiasZ * 0.18;
+              const nl = Math.hypot(nx, nz) || 1;
+              nx /= nl; nz /= nl;
+
+              const impulse = wv.pushPower * distEfficiency * roleMult * rescueBoost;
+              d.vx += nx * impulse;
+              d.vz += nz * impulse;
+
+              d.drainGrace = Math.max(d.drainGrace, 0.10);
+            }
           }
         }
       }
@@ -1312,10 +1836,15 @@
       }
     }
 
-    // ==================== アヒルの移動・足場乗り上げ・排水溝吸い込み ====================
     const ducks = [maleDuck, femaleDuck];
     for (let dIdx = 0; dIdx < ducks.length; dIdx++) {
       const d = ducks[dIdx];
+      if (d.flatSkipGrace > 0) {
+        d.flatSkipGrace = Math.max(0, d.flatSkipGrace - dt);
+      }
+      if (d.drainGrace > 0) {
+        d.drainGrace = Math.max(0, d.drainGrace - dt);
+      }
       const pf = isOnPlatform(d.x, d.z, 0.0);
 
       if (pf) {
@@ -1334,20 +1863,23 @@
         d.vx += -w.dhdx * waveForce * dt;
         d.vz += -w.dhdz * waveForce * dt;
 
-        // 排水溝の引き寄せと落下OB判定
-        for (let k = 0; k < drains.length; k++) {
-          const dr = drains[k];
-          const ddx = dr.x - d.x;
-          const ddz = dr.z - d.z;
-          const dd = Math.hypot(ddx, ddz);
-          if (dd < dr.pullRadius && dd > 0.01) {
-            const pull = (1.0 - dd / dr.pullRadius) * 4.2;
-            d.vx += (ddx / dd) * pull * dt;
-            d.vz += (ddz / dd) * pull * dt;
-          }
-          if (dd < dr.r * 0.72) {
-            triggerDrainOB(dIdx === 0 ? "オスアヒル" : "メスアヒル");
-            return;
+        const drainSafe = isDuckDrainSafe(d);
+
+        if (!drainSafe) {
+          for (let k = 0; k < drains.length; k++) {
+            const dr = drains[k];
+            const ddx = dr.x - d.x;
+            const ddz = dr.z - d.z;
+            const dd = Math.hypot(ddx, ddz);
+            if (dd < dr.pullRadius && dd > 0.01) {
+              const pull = (1.0 - dd / dr.pullRadius) * 6.8;
+              d.vx += (ddx / dd) * pull * dt;
+              d.vz += (ddz / dd) * pull * dt;
+            }
+            if (dd < dr.r * 0.80) {
+              triggerDrainOB(dIdx === 0 ? "オスアヒル" : "メスアヒル");
+              return;
+            }
           }
         }
 
@@ -1394,9 +1926,9 @@
         }
       }
 
-      if (spd > 0.08) {
+      if (spd > 1.35) {
         const targetYaw = Math.atan2(d.vx, d.vz);
-        d.yaw = lerpAngle(d.yaw, targetYaw, Math.min(1, dt * 6.0));
+        d.yaw = lerpAngle(d.yaw, targetYaw, Math.min(1, dt * 7.5));
       }
 
       for (let i = 0; i < rocks.length; i++) {
@@ -1458,7 +1990,7 @@
   }
 
   function panCamera(dxPx, dyPx) {
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || introPan.active) return;
     updateCameraVectors();
     const scale = cam.dist * 0.0045;
     const rx = camRight[0];
@@ -1481,7 +2013,7 @@
   }
 
   function rotateCamera(dxPx, dyPx) {
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || introPan.active) return;
     cam.yaw -= dxPx * 0.018;
     cam.pitch = Math.max(0.24, Math.min(1.48, cam.pitch + dyPx * 0.015));
   }
@@ -1500,6 +2032,37 @@
       sy: H * 0.5 - cy * invZ,
       cz: cz
     };
+  }
+
+  // カメラ背後も含めて画面平面上の方向（画面中央からの相対ベクトル）を取得するヘルパー
+  function projectOffscreenRay(wx, wy, wz) {
+    const dx = wx - cam.x;
+    const dy = wy - cam.y;
+    const dz = wz - cam.z;
+    const cx = dx * camRight[0] + dy * camRight[1] + dz * camRight[2];
+    const cy = dx * camUp[0]    + dy * camUp[1]    + dz * camUp[2];
+    const cz = dx * camFwd[0]   + dy * camFwd[1]   + dz * camFwd[2];
+
+    if (cz > 0.15) {
+      const invZ = FOV / cz;
+      const sx = W * 0.5 + cx * invZ;
+      const sy = H * 0.5 - cy * invZ;
+      return {
+        behind: false,
+        sx,
+        sy,
+        dirX: sx - W * 0.5,
+        dirY: sy - H * 0.5
+      };
+    } else {
+      return {
+        behind: true,
+        sx: -9999,
+        sy: -9999,
+        dirX: cx,
+        dirY: -cy
+      };
+    }
   }
 
   function screenToWaterPlane(sx, sy) {
@@ -1579,7 +2142,7 @@
     }
   }
 
-  function drawBox(cx, cy, cz, sx, sy, sz, yaw, r, g, b) {
+  function drawBox(cx, cy, cz, sx, sy, sz, yaw, r, g, b, unlit = false) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
     const local = [
@@ -1601,7 +2164,7 @@
     ];
     for (let i = 0; i < tris.length; i++) {
       const t = tris[i];
-      drawTriangle3D(v[t[0]], v[t[1]], v[t[2]], r, g, b);
+      drawTriangle3D(v[t[0]], v[t[1]], v[t[2]], r, g, b, unlit);
     }
   }
 
@@ -1660,25 +2223,47 @@
   }
 
   function drawDrainMesh(dr, time) {
-    const segs = 12;
-    const yRim = 0.025;
-    const yHole = -0.02;
+    const segs = 16;
+    const yRimTop = 0.085;
+    const yRimBase = -0.10;
+    const yHole = 0.015;
     const centerHole = [dr.x, yHole, dr.z];
     const inner = [];
-    const outer = [];
+    const outerTop = [];
+    const outerBot = [];
+
+    const rInner = dr.r * 0.74;
+    const rOuter = dr.r * 1.12;
+
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      inner.push([dr.x + Math.cos(a) * dr.r * 0.72, yHole, dr.z + Math.sin(a) * dr.r * 0.72]);
-      outer.push([dr.x + Math.cos(a) * dr.r, yRim, dr.z + Math.sin(a) * dr.r]);
+      const ca = Math.cos(a), sa = Math.sin(a);
+      inner.push([dr.x + ca * rInner, yHole, dr.z + sa * rInner]);
+      outerTop.push([dr.x + ca * rOuter, yRimTop, dr.z + sa * rOuter]);
+      outerBot.push([dr.x + ca * (rOuter * 1.06), yRimBase, dr.z + sa * (rOuter * 1.06)]);
     }
+
     for (let i = 0; i < segs; i++) {
       const ni = (i + 1) % segs;
-      drawTriangle3D(outer[i], outer[ni], inner[ni], 75, 80, 86);
-      drawTriangle3D(outer[i], inner[ni], inner[i], 75, 80, 86);
-      drawTriangle3D(centerHole, inner[ni], inner[i], 14, 22, 28, true);
+      drawTriangle3D(outerTop[i], outerTop[ni], outerBot[ni], 68, 76, 86, true);
+      drawTriangle3D(outerTop[i], outerBot[ni], outerBot[i], 68, 76, 86, true);
+
+      const isWarnStripe = (i % 2 === 0);
+      const fr = isWarnStripe ? 215 : 95;
+      const fg = isWarnStripe ? 168 : 104;
+      const fb = isWarnStripe ? 52  : 114;
+      drawTriangle3D(outerTop[i], outerTop[ni], inner[ni], fr, fg, fb, true);
+      drawTriangle3D(outerTop[i], inner[ni], inner[i], fr, fg, fb, true);
+
+      drawTriangle3D(centerHole, inner[ni], inner[i], 6, 10, 16, true);
     }
-    drawBox(dr.x, 0.005, dr.z, dr.r * 1.4, 0.02, 0.09, dr.rot, 48, 54, 60);
-    drawBox(dr.x, 0.005, dr.z, 0.09, 0.02, dr.r * 1.4, dr.rot, 48, 54, 60);
+
+    const barY = 0.045;
+    const barLen = rInner * 1.92;
+    drawBox(dr.x, barY, dr.z, barLen, 0.035, 0.11, dr.rot, 145, 155, 168, true);
+    drawBox(dr.x, barY, dr.z, 0.11, 0.035, barLen, dr.rot, 145, 155, 168, true);
+    drawBox(dr.x, barY, dr.z, barLen * 0.85, 0.03, 0.08, dr.rot + Math.PI * 0.25, 115, 125, 138, true);
+    drawBox(dr.x, barY, dr.z, 0.08, 0.03, barLen * 0.85, dr.rot + Math.PI * 0.25, 115, 125, 138, true);
   }
 
   function drawTreeMesh(tx, tz, height, radius, isAutumn) {
@@ -1736,7 +2321,6 @@
     }
   }
 
-  // ==================== 屈折・反射・キラメキ水面のCPUレイキャスト描画 ====================
   function samplePoolBottom(bx, bz) {
     const tx = Math.floor(bx * 1.4);
     const tz = Math.floor(bz * 1.4);
@@ -1798,16 +2382,32 @@
         let micro1 = Math.cos(wx * 5.2 + time * 3.1) * Math.sin(wz * 4.8 - time * 2.6) * 0.032;
         let micro2 = Math.sin((wx + wz) * 9.5 - time * 4.2) * 0.018;
 
-        let swirlFoam = 0;
+        let swirlWhite = 0;
+        let swirlShade = 1.0;
+        let swirlTintB = 0;
         for (let k = 0; k < drains.length; k++) {
           const dr = drains[k];
           const ddx = wx - dr.x, ddz = wz - dr.z;
           const dd = Math.hypot(ddx, ddz);
-          if (dd < dr.pullRadius && dd > dr.r * 0.65) {
+          const effectRad = dr.pullRadius * 1.25;
+          if (dd < effectRad && dd > dr.r * 0.65) {
+            const proximity = 1.0 - (dd / effectRad);
             const ang = Math.atan2(ddz, ddx);
-            const spiral = Math.sin(ang * 3.0 + dd * 6.5 - time * 6.5);
-            micro1 += spiral * 0.09 * (1.0 - dd / dr.pullRadius);
-            if (spiral > 0.65) swirlFoam = (spiral - 0.65) * 140.0 * (1.0 - dd / dr.pullRadius);
+            const concentric = Math.sin(dd * 9.5 + time * 8.5);
+            const spiral = Math.sin(ang * 4.0 + dd * 7.5 - time * 7.5);
+            const waveVal = concentric * 0.62 + spiral * 0.38;
+
+            micro1 += waveVal * 0.24 * proximity;
+            micro2 += Math.cos(dd * 9.5 + time * 8.5) * 0.18 * proximity;
+
+            if (waveVal < -0.15) {
+              const dark = Math.min(0.68, (-waveVal - 0.15) * 1.05 * proximity);
+              swirlShade *= (1.0 - dark);
+              swirlTintB += 32.0 * dark;
+            } else if (waveVal > 0.25) {
+              const crest = (waveVal - 0.25) * 215.0 * Math.pow(proximity, 0.72);
+              swirlWhite = Math.max(swirlWhite, crest);
+            }
           }
         }
 
@@ -1855,13 +2455,13 @@
         const NdotH = Math.max(0, fnx * hx + fny * hy + fnz * hz);
         const glint = Math.pow(NdotH, 140.0) * 380.0 + Math.pow(NdotH, 28.0) * 48.0;
 
-        let finalR = refR * (1.0 - fresnel) + envR * fresnel + glint + swirlFoam;
-        let finalG = refG * (1.0 - fresnel) + envG * fresnel + glint * 0.96 + swirlFoam;
-        let finalB = refB * (1.0 - fresnel) + envB * fresnel + glint * 0.85 + swirlFoam;
+        let finalR = (refR * (1.0 - fresnel) + envR * fresnel) * swirlShade + glint + swirlWhite * 0.92;
+        let finalG = (refG * (1.0 - fresnel) + envG * fresnel) * swirlShade + glint * 0.96 + swirlWhite * 0.97;
+        let finalB = (refB * (1.0 - fresnel) + envB * fresnel) * swirlShade + swirlTintB + glint * 0.85 + swirlWhite;
 
-        finalR = Math.min(255, finalR | 0);
-        finalG = Math.min(255, finalG | 0);
-        finalB = Math.min(255, finalB | 0);
+        finalR = Math.min(255, Math.max(0, finalR | 0));
+        finalG = Math.min(255, Math.max(0, finalG | 0));
+        finalB = Math.min(255, Math.max(0, finalB | 0));
 
         zBuffer[idx] = cz;
         pixels[idx] = (255 << 24) | (finalB << 16) | (finalG << 8) | finalR;
@@ -1878,6 +2478,53 @@
   }
 
   function renderEffects(time) {
+    for (let k = 0; k < drains.length; k++) {
+      const dr = drains[k];
+      for (let ring = 0; ring < 3; ring++) {
+        const phase = ((time * 0.85 + ring / 3.0) % 1.0);
+        const rad = dr.r * 0.85 + (1.0 - phase) * (dr.pullRadius * 1.05);
+        const segs = 28;
+        const isDarkRing = (ring % 2 === 0);
+        const ringCol = isDarkRing ? 0xFF5A3818 : 0xFFF8E8C8;
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2 + time * 1.8 * (ring % 2 === 0 ? 1 : -1);
+          const wx = dr.x + Math.cos(a) * rad;
+          const wz = dr.z + Math.sin(a) * rad;
+          if (!isInsidePoolShape(wx, wz)) continue;
+          const sp = projectPoint(wx, 0.03, wz);
+          if (!sp) continue;
+          const sx = sp.sx | 0, sy = sp.sy | 0;
+          if (sx >= 1 && sx < W - 1 && sy >= 1 && sy < H - 1) {
+            const idx = sy * W + sx;
+            if (sp.cz <= zBuffer[idx] + 0.15) {
+              pixels[idx] = ringCol;
+              if (phase > 0.25 && phase < 0.85) {
+                pixels[idx + 1] = ringCol;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const ducks = [maleDuck, femaleDuck];
+    for (let dIdx = 0; dIdx < ducks.length; dIdx++) {
+      const d = ducks[dIdx];
+      if (isDuckDrainSafe(d) && (chainTimer > 0 || d.flatSkipGrace > 0.05)) {
+        const segs = 14;
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2 + time * 9.0;
+          const sp = projectPoint(d.x + Math.cos(a) * 0.56, 0.08, d.z + Math.sin(a) * 0.56);
+          if (sp) {
+            const sx = sp.sx | 0, sy = sp.sy | 0;
+            if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+              pixels[sy * W + sx] = 0xFFFFEE88;
+            }
+          }
+        }
+      }
+    }
+
     for (let i = 0; i < droplets.length; i++) {
       const d = droplets[i];
       const p = projectPoint(d.x, d.y, d.z);
@@ -1968,26 +2615,58 @@
       }
     }
 
-    // メスが画面外にいる時は画面端に方向インジケータを表示
-    if (!cutscene.active) {
-      const pf = projectPoint(femaleDuck.x, 0.4, femaleDuck.z);
-      const offScreen = !pf || pf.sx < 6 || pf.sx > W - 6 || pf.sy < 6 || pf.sy > H - 6;
-      if (offScreen) {
-        const dx = femaleDuck.x - cam.targetX;
-        const dz = femaleDuck.z - cam.targetZ;
-        const sxDir = dx * camRight[0] + dz * camRight[2];
-        const syDir = -(dx * camFwd[0] + dz * camFwd[2]);
-        const sl = Math.hypot(sxDir, syDir) || 1;
-        const ux = sxDir / sl;
-        const uy = syDir / sl;
-        const ix = Math.max(10, Math.min(W - 10, (W * 0.5 + ux * (W * 0.43)) | 0));
-        const iy = Math.max(10, Math.min(H - 10, (H * 0.5 + uy * (H * 0.42)) | 0));
-        for (let oy = -3; oy <= 3; oy++) {
-          for (let ox = -3; ox <= 3; ox++) {
-            if (Math.abs(ox) + Math.abs(oy) <= 4) {
-              const px = ix + ox, py = iy + oy;
-              if (px >= 0 && px < W && py >= 0 && py < H) {
-                pixels[py * W + px] = (Math.abs(ox) + Math.abs(oy) <= 2) ? 0xFF8855FF : 0xFFFFFFFF;
+    // ==================== メス方向インジケータ（画面外に出たときのみ、正確な延長線上の画面端に表示） ====================
+    if (!cutscene.active && !introPan.active && !isTitleScreen) {
+      const ray = projectOffscreenRay(femaleDuck.x, 0.36, femaleDuck.z);
+      // メスアヒルの本体が完全に画面外に出たときだけ表示（少し見えている時は出さない）
+      const fullyOffScreen = ray.behind || ray.sx < -4 || ray.sx > W + 4 || ray.sy < -4 || ray.sy > H + 4;
+      if (fullyOffScreen) {
+        const halfW = W * 0.5;
+        const halfH = H * 0.5;
+        const margin = 6.0; // 画面端から6px内側の枠にピタッと吸着
+        const boundX = halfW - margin;
+        const boundY = halfH - margin;
+
+        let dx = ray.dirX;
+        let dy = ray.dirY;
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-4) {
+          dx = 0;
+          dy = -1;
+        } else {
+          dx /= len;
+          dy /= len;
+        }
+
+        // 画面中央から (dx, dy) 方向へ伸ばした半直線と、矩形 [-boundX, boundX] x [-boundY, boundY] の交点を計算
+        const tx = Math.abs(dx) > 1e-6 ? boundX / Math.abs(dx) : Infinity;
+        const ty = Math.abs(dy) > 1e-6 ? boundY / Math.abs(dy) : Infinity;
+        const tEdge = Math.min(tx, ty);
+
+        const ix = halfW + dx * tEdge;
+        const iy = halfH + dy * tEdge;
+
+        // メス方向を指す三角矢印（白縁取り＋ピンク本体）を描画
+        const px = -dy;
+        const py = dx;
+        const tipDist = 4.5;
+        const baseDist = -3.5;
+        const halfBase = 3.8;
+
+        for (let oy = -5; oy <= 5; oy++) {
+          for (let ox = -5; ox <= 5; ox++) {
+            const along = ox * dx + oy * dy;
+            const perp = Math.abs(ox * px + oy * py);
+            if (along <= tipDist + 1.1 && along >= baseDist - 1.1) {
+              const frac = (tipDist + 1.1 - along) / (tipDist - baseDist + 2.2);
+              if (perp <= frac * (halfBase + 1.2)) {
+                const sx = Math.round(ix + ox);
+                const sy = Math.round(iy + oy);
+                if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+                  const isInner = (along <= tipDist && along >= baseDist &&
+                    perp <= ((tipDist - along) / (tipDist - baseDist)) * halfBase);
+                  pixels[sy * W + sx] = isInner ? 0xFF8855FF : 0xFFFFFFFF;
+                }
               }
             }
           }
@@ -1995,7 +2674,7 @@
       }
     }
 
-    if (isAiming && aimTargetWorld && !cutscene.active && !isOB) {
+    if (isAiming && aimTargetWorld && !cutscene.active && !isOB && !introPan.active) {
       const launch = getCameraLaunchPos();
       const tx = aimTargetWorld.x;
       const tz = aimTargetWorld.z;
@@ -2019,32 +2698,33 @@
         }
       }
 
-      const ringRad = selectedStone === 2 ? 2.5 : (selectedStone === 1 ? 1.25 : 1.48);
-      const segs = 24;
-      for (let i = 0; i < segs; i++) {
-        const a = (i / segs) * Math.PI * 2 + time * 1.5;
-        const rx = tx + Math.cos(a) * ringRad;
-        const rz = tz + Math.sin(a) * ringRad;
-        const sp = projectPoint(rx, 0.05, rz);
-        if (sp) {
-          const sx = sp.sx | 0, sy = sp.sy | 0;
-          if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
-            pixels[sy * W + sx] = 0xFF44DDFF;
+      if (selectedStone === 1) {
+        const hLen = Math.hypot(tx - launch.x, tz - launch.z) || 1;
+        const dx = (tx - launch.x) / hLen;
+        const dz = (tz - launch.z) / hLen;
+        let bx = tx, bz = tz;
+        for (let sk = 0; sk < 3; sk++) {
+          const stepDist = 2.35 * Math.pow(0.78, sk);
+          bx += dx * stepDist;
+          bz += dz * stepDist;
+          if (!isInsidePoolShape(bx, bz) || isOnPlatform(bx, bz, 0.1)) break;
+          const bp = projectPoint(bx, 0.06, bz);
+          if (bp) {
+            const bxPx = bp.sx | 0, byPx = bp.sy | 0;
+            for (let a = 0; a < 12; a++) {
+              const ang = (a / 12) * Math.PI * 2 + time * 3.0;
+              const rx = (bxPx + Math.cos(ang) * 4) | 0;
+              const ry = (byPx + Math.sin(ang) * 3) | 0;
+              if (rx >= 0 && rx < W && ry >= 0 && ry < H) {
+                pixels[ry * W + rx] = 0xFFFFEE66;
+              }
+            }
           }
-        }
-      }
-      const cp = projectPoint(tx, 0.06, tz);
-      if (cp) {
-        const cx = cp.sx | 0, cy = cp.sy | 0;
-        for (let d = -3; d <= 3; d++) {
-          if (cx + d >= 0 && cx + d < W && cy >= 0 && cy < H) pixels[cy * W + (cx + d)] = 0xFF3388FF;
-          if (cx >= 0 && cx < W && cy + d >= 0 && cy + d < H) pixels[(cy + d) * W + cx] = 0xFF3388FF;
         }
       }
     }
   }
 
-  // ==================== ハート型ワイプ ====================
   function sdStandardHeart(px, py) {
     px = Math.abs(px);
     if (py + px > 1.0) {
@@ -2161,7 +2841,6 @@
     ctx.putImageData(imgData, 0, 0);
   }
 
-  // ==================== 座標変換＆カメラ位置からの投石実行 ====================
   function clientToCanvasCoords(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -2179,161 +2858,212 @@
     };
   }
 
-  function releaseThrow() {
-    if (isAiming && aimTargetWorld && !cleared && !cutscene.active && !isOB) {
-      updateCameraVectors();
-      const launch = getCameraLaunchPos();
-      const tx = aimTargetWorld.x;
-      const tz = aimTargetWorld.z;
-      const dist = Math.hypot(tx - launch.x, tz - launch.z);
-      const duration = Math.max(0.28, Math.min(0.65, 0.24 + dist * 0.016));
-      const arcHeight = selectedStone === 1 ? 0.65 : Math.min(3.8, 1.1 + dist * 0.14);
+  function throwStoneAtScreenPos(pos) {
+    if (cleared || cutscene.active || isOB || introPan.active || isTitleScreen) return;
+    const wp = screenToWaterPlane(pos.x, pos.y);
+    if (!wp) return;
+    const target = clampToPool(wp);
+    if (!target) return;
 
-      flyingStones.push({
-        sx: launch.x,
-        sy: launch.y,
-        sz: launch.z,
-        tx: tx,
-        tz: tz,
-        x: launch.x,
-        y: launch.y,
-        z: launch.z,
-        t: 0,
-        duration: duration,
-        arcHeight: arcHeight,
-        type: selectedStone,
-        skips: selectedStone === 1 ? 2 : 0
-      });
-      strokes++;
-      totalStrokes++;
-      updateHUD();
+    const nowSec = performance.now() * 0.001;
+    if (nowSec - lastThrowTimeSec <= CHAIN_WINDOW_SEC) {
+      chainTimer = CHAIN_WINDOW_SEC;
+    } else {
+      chainTimer = 0;
     }
-    isAiming = false;
-    aimTargetWorld = null;
+    lastThrowTimeSec = nowSec;
+
+    updateCameraVectors();
+    const launch = getCameraLaunchPos();
+    let tx = target.x;
+    let tz = target.z;
+    let flatSkips = 0;
+
+    let aimPrecision = 0.0;
+    let flatAdvanceDist = 0.0;
+    let flatPushSpeed = 0.0;
+
+    if (selectedStone === 1) {
+      const hLen = Math.hypot(tx - launch.x, tz - launch.z) || 1;
+      const dirX = (tx - launch.x) / hLen;
+      const dirZ = (tz - launch.z) / hLen;
+
+      const bestX = maleDuck.x - dirX * 1.15;
+      const bestZ = maleDuck.z - dirZ * 1.15;
+
+      const relX = tx - bestX;
+      const relZ = tz - bestZ;
+      const alongErr = Math.abs(relX * dirX + relZ * dirZ);
+      const crossErr = Math.abs(relX * (-dirZ) + relZ * dirX);
+      const aimErr = Math.hypot(crossErr * 0.90, alongErr * 0.42);
+
+      aimPrecision = Math.max(0.0, Math.min(1.0, 1.0 - aimErr / 4.8));
+
+      const minAdvance = 1.40;
+      const midAdvance = 5.10;
+      const maxAdvance = 6.60;
+      if (aimPrecision <= 0.4) {
+        flatAdvanceDist = minAdvance + (midAdvance - minAdvance) * (aimPrecision / 0.4);
+      } else {
+        flatAdvanceDist = midAdvance + (maxAdvance - midAdvance) * ((aimPrecision - 0.4) / 0.6);
+      }
+      flatPushSpeed = 2.4 + aimPrecision * 3.4;
+      flatSkips = 3;
+    }
+
+    const dist = Math.hypot(tx - launch.x, tz - launch.z);
+    const duration = Math.max(0.28, Math.min(0.65, 0.24 + dist * 0.016));
+    const arcHeight = selectedStone === 1 ? 0.65 : Math.min(3.8, 1.1 + dist * 0.14);
+
+    flyingStones.push({
+      sx: launch.x,
+      sy: launch.y,
+      sz: launch.z,
+      tx: tx,
+      tz: tz,
+      x: launch.x,
+      y: launch.y,
+      z: launch.z,
+      t: 0,
+      duration: duration,
+      arcHeight: arcHeight,
+      type: selectedStone,
+      skips: flatSkips,
+      initialSkips: flatSkips,
+      aimPrecision: aimPrecision,
+      flatAdvanceDist: flatAdvanceDist,
+      flatPushSpeed: flatPushSpeed
+    });
+    strokes++;
+    totalStrokes++;
+    updateHUD();
   }
 
-  // ==================== PCマウス操作 ====================
+  function skipIntroIfRunning() {
+    if (introPan.active) {
+      introPan.active = false;
+      cam.targetX = introPan.endX;
+      cam.targetZ = introPan.endZ;
+      updateHUD();
+      return true;
+    }
+    return false;
+  }
+
   canvas.addEventListener('mousedown', e => {
     e.preventDefault();
     if (cutscene.active || isOB) return;
+    if (skipIntroIfRunning()) return;
     const pos = clientToCanvasCoords(e.clientX, e.clientY);
     lastMouse = pos;
+    tapStartPos = pos;
+    tapMoved = false;
+
     if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
       mouseAction = 'pan';
     } else if (e.button === 2) {
       mouseAction = 'orbit';
-    } else if (e.button === 0 && !cleared) {
-      const wp = screenToWaterPlane(pos.x, pos.y);
-      if (wp && Math.abs(wp.x) < POOL_HALF + 2.5 && Math.abs(wp.z) < POOL_HALF + 2.5) {
-        isAiming = true;
-        aimTargetWorld = clampToPool(wp);
-      }
+    } else if (e.button === 0) {
+      mouseAction = !swapOneTwo ? 'pan' : 'orbit';
     }
   });
 
   window.addEventListener('mousemove', e => {
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || introPan.active) return;
+    if (!mouseAction) return;
     const pos = clientToCanvasCoords(e.clientX, e.clientY);
-    if (mouseAction === 'orbit') {
-      const dx = pos.x - lastMouse.x;
-      const dy = pos.y - lastMouse.y;
-      rotateCamera(dx, dy);
-      lastMouse = pos;
-    } else if (mouseAction === 'pan') {
-      const dx = pos.x - lastMouse.x;
-      const dy = pos.y - lastMouse.y;
-      panCamera(dx, dy);
-      lastMouse = pos;
-    } else if (isAiming) {
-      const wp = screenToWaterPlane(pos.x, pos.y);
-      if (wp) aimTargetWorld = clampToPool(wp);
+    if (tapStartPos && Math.hypot(pos.x - tapStartPos.x, pos.y - tapStartPos.y) > TAP_MOVE_THRESHOLD) {
+      tapMoved = true;
     }
+    if (tapMoved) {
+      const dx = pos.x - lastMouse.x;
+      const dy = pos.y - lastMouse.y;
+      if (mouseAction === 'orbit') {
+        rotateCamera(dx, dy);
+      } else if (mouseAction === 'pan') {
+        panCamera(dx, dy);
+      }
+    }
+    lastMouse = pos;
   });
 
-  window.addEventListener('mouseup', () => {
-    if (isAiming) releaseThrow();
+  window.addEventListener('mouseup', e => {
+    if (mouseAction && e.button === 0 && !tapMoved && tapStartPos) {
+      const pos = clientToCanvasCoords(e.clientX, e.clientY);
+      throwStoneAtScreenPos(pos);
+    }
     mouseAction = null;
+    tapStartPos = null;
+    tapMoved = false;
   });
 
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || introPan.active) return;
     cam.dist = Math.max(9.0, Math.min(38.0, cam.dist + e.deltaY * 0.015));
   }, { passive: false });
-
-  // ==================== スマホ・タッチ操作 ====================
-  function getTouchesCentroid(touches, count) {
-    let sx = 0, sy = 0;
-    for (let i = 0; i < count; i++) {
-      const p = clientToCanvasCoords(touches[i].clientX, touches[i].clientY);
-      sx += p.x;
-      sy += p.y;
-    }
-    return { x: sx / count, y: sy / count };
-  }
 
   canvas.addEventListener('touchstart', e => {
     e.preventDefault();
     if (cutscene.active || isOB) return;
+    if (skipIntroIfRunning()) return;
     const n = e.touches.length;
 
     if (n === 1) {
       const pos = clientToCanvasCoords(e.touches[0].clientX, e.touches[0].clientY);
       prevTwoCenter = null;
       prevTwoDist = 0;
-      prevThreeCenter = null;
-
-      if (!cleared) {
-        const wp = screenToWaterPlane(pos.x, pos.y);
-        if (wp && Math.abs(wp.x) < POOL_HALF + 2.5 && Math.abs(wp.z) < POOL_HALF + 2.5) {
-          activeTouchMode = 'aim';
-          isAiming = true;
-          aimTargetWorld = clampToPool(wp);
-        } else {
-          activeTouchMode = null;
-        }
-      }
-    } else if (n === 2) {
-      isAiming = false;
-      aimTargetWorld = null;
-      prevThreeCenter = null;
-      activeTouchMode = 'two';
+      activeTouchMode = 'one_cam';
+      prevOnePos = pos;
+      tapStartPos = pos;
+      tapMoved = false;
+      touchStartTime = performance.now();
+    } else if (n >= 2) {
+      prevOnePos = null;
+      tapStartPos = null;
+      tapMoved = true;
+      activeTouchMode = 'two_cam';
 
       const p0 = clientToCanvasCoords(e.touches[0].clientX, e.touches[0].clientY);
       const p1 = clientToCanvasCoords(e.touches[1].clientX, e.touches[1].clientY);
       prevTwoCenter = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
       prevTwoDist = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
-    } else if (n >= 3) {
-      isAiming = false;
-      aimTargetWorld = null;
-      prevTwoCenter = null;
-      prevTwoDist = 0;
-      activeTouchMode = 'three';
-      prevThreeCenter = getTouchesCentroid(e.touches, 3);
     }
   }, { passive: false });
 
   canvas.addEventListener('touchmove', e => {
     e.preventDefault();
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || introPan.active) return;
     const n = e.touches.length;
 
     if (n === 1) {
-      if (activeTouchMode === 'aim' && isAiming) {
-        const pos = clientToCanvasCoords(e.touches[0].clientX, e.touches[0].clientY);
-        const wp = screenToWaterPlane(pos.x, pos.y);
-        if (wp) aimTargetWorld = clampToPool(wp);
+      const pos = clientToCanvasCoords(e.touches[0].clientX, e.touches[0].clientY);
+      if (activeTouchMode === 'one_cam' && prevOnePos) {
+        if (tapStartPos && Math.hypot(pos.x - tapStartPos.x, pos.y - tapStartPos.y) > TAP_MOVE_THRESHOLD) {
+          tapMoved = true;
+        }
+        if (tapMoved) {
+          const dx = pos.x - prevOnePos.x;
+          const dy = pos.y - prevOnePos.y;
+          if (!swapOneTwo) {
+            panCamera(dx, dy);
+          } else {
+            rotateCamera(dx, dy);
+          }
+        }
+        prevOnePos = pos;
       }
-    } else if (n === 2) {
+    } else if (n >= 2) {
+      tapMoved = true;
       const p0 = clientToCanvasCoords(e.touches[0].clientX, e.touches[0].clientY);
       const p1 = clientToCanvasCoords(e.touches[1].clientX, e.touches[1].clientY);
       const center = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
       const dist = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
 
-      if (activeTouchMode === 'two' && prevTwoCenter && prevTwoDist > 0) {
+      if (activeTouchMode === 'two_cam' && prevTwoCenter && prevTwoDist > 0) {
         const dx = center.x - prevTwoCenter.x;
         const dy = center.y - prevTwoCenter.y;
-        if (!swapTwoThree) {
+        if (!swapOneTwo) {
           rotateCamera(dx, dy);
         } else {
           panCamera(dx, dy);
@@ -2343,79 +3073,65 @@
       }
       prevTwoCenter = center;
       prevTwoDist = dist;
-      activeTouchMode = 'two';
-    } else if (n >= 3) {
-      const center = getTouchesCentroid(e.touches, 3);
-      if (activeTouchMode === 'three' && prevThreeCenter) {
-        const dx = center.x - prevThreeCenter.x;
-        const dy = center.y - prevThreeCenter.y;
-        if (!swapTwoThree) {
-          panCamera(dx, dy);
-        } else {
-          rotateCamera(dx, dy);
-        }
-      }
-      prevThreeCenter = center;
-      activeTouchMode = 'three';
+      activeTouchMode = 'two_cam';
     }
   }, { passive: false });
 
   canvas.addEventListener('touchend', e => {
     e.preventDefault();
-    if (activeTouchMode === 'aim' && isAiming) {
-      releaseThrow();
-    }
-
     const n = e.touches.length;
     if (n === 0) {
+      if (activeTouchMode === 'one_cam' && !tapMoved && tapStartPos) {
+        throwStoneAtScreenPos(tapStartPos);
+      }
       activeTouchMode = null;
+      prevOnePos = null;
       prevTwoCenter = null;
       prevTwoDist = 0;
-      prevThreeCenter = null;
+      tapStartPos = null;
+      tapMoved = false;
     } else if (n === 1) {
-      isAiming = false;
-      aimTargetWorld = null;
       activeTouchMode = 'locked_out';
+      prevOnePos = null;
       prevTwoCenter = null;
       prevTwoDist = 0;
-      prevThreeCenter = null;
-    } else if (n === 2) {
-      activeTouchMode = 'two';
+      tapStartPos = null;
+      tapMoved = true;
+    } else if (n >= 2) {
+      activeTouchMode = 'two_cam';
       const p0 = clientToCanvasCoords(e.touches[0].clientX, e.touches[0].clientY);
       const p1 = clientToCanvasCoords(e.touches[1].clientX, e.touches[1].clientY);
       prevTwoCenter = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
       prevTwoDist = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
-      prevThreeCenter = null;
-    } else if (n >= 3) {
-      activeTouchMode = 'three';
-      prevThreeCenter = getTouchesCentroid(e.touches, 3);
+      prevOnePos = null;
+      tapStartPos = null;
+      tapMoved = true;
     }
   }, { passive: false });
 
   canvas.addEventListener('touchcancel', e => {
     e.preventDefault();
-    isAiming = false;
-    aimTargetWorld = null;
     activeTouchMode = null;
+    prevOnePos = null;
     prevTwoCenter = null;
     prevTwoDist = 0;
-    prevThreeCenter = null;
+    tapStartPos = null;
+    tapMoved = false;
   }, { passive: false });
 
-  // ==================== UIボタンイベント ====================
   const swapCamGesturesBtn = document.getElementById('swapCamGesturesBtn');
   const hintText = document.getElementById('hintText');
 
   swapCamGesturesBtn.addEventListener('click', () => {
-    swapTwoThree = !swapTwoThree;
-    if (!swapTwoThree) {
-      swapCamGesturesBtn.textContent = '2本指:回転 / 3本指:平行 ⇄';
+    swapOneTwo = !swapOneTwo;
+    if (!swapOneTwo) {
+      swapCamGesturesBtn.textContent = '1本指:平行 / 2本指:回転 ⇄';
       swapCamGesturesBtn.classList.remove('swapped');
-      hintText.innerHTML = '投石: <b>1本指</b>で着水点を狙って離す／カメラ: <b>2本指</b>＝回転＆ズーム / <b>3本指</b>＝平行移動（2・3本指入替OK）<br>※<b>排水溝</b>に落ちると即OB！<b>乾いた足場</b>に乗り上げたら大波で戻すか「OB宣言」で打ち直し';
+      hintText.innerHTML = '投石: 湯面を<b>タップ(クリック)</b>ですぐ投石／カメラ: <b>1本指スワイプ</b>＝平行移動 / <b>2本指</b>＝回転＆ズーム（1・2本指入替OK）<br>※<b>排水溝は平石の水切り滑走で越えるのが基本！</b>（小石・大岩は極一瞬しか耐えられず吸い込まれる／超高速連打なら突破可）<b>乾いた足場</b>は「OB宣言」か大波で復帰';
     } else {
-      swapCamGesturesBtn.textContent = '2本指:平行 / 3本指:回転 ⇄';
+      swapCamGesturesBtn.textContent = '1本指:回転 / 2本指:平行 ⇄';
       swapCamGesturesBtn.classList.add('swapped');
-      hintText.innerHTML = '投石: <b>1本指</b>で着水点を狙って離す／カメラ: <b>2本指</b>＝平行移動＆ズーム / <b>3本指</b>＝回転（2・3本指入替OK）<br>※<b>排水溝</b>に落ちると即OB！<b>乾いた足場</b>に乗り上げたら大波で戻すか「OB宣言」で打ち直し';
+      hintText.innerHTML = '投石: 湯面を<b>タップ(クリック)</b>ですぐ投石／カメラ: <b>1本指スワイプ</b>＝回転 / <b>2本指</b>＝平行移動＆ズーム（1・2本指入替OK）<br>※<b>排水溝は平石の水切り滑走で越えるのが基本！</b>（小石・大岩は極一瞬しか耐えられず吸い込まれる／超高速連打なら突破可）<b>乾いた足場</b>は「OB宣言」か大波で復帰';
     }
   });
 
@@ -2428,17 +3144,17 @@
   });
 
   document.getElementById('lookFemaleBtn').addEventListener('click', () => {
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || isTitleScreen) return;
     focusCameraOn(femaleDuck.x, femaleDuck.z, false);
   });
 
   document.getElementById('camResetBtn').addEventListener('click', () => {
-    if (cutscene.active || isOB) return;
+    if (cutscene.active || isOB || isTitleScreen) return;
     resetCameraDefault();
   });
 
   document.getElementById('obDeclareBtn').addEventListener('click', () => {
-    if (cutscene.active || cleared || isOB) return;
+    if (cutscene.active || cleared || isOB || isTitleScreen) return;
     recoverFromOB();
   });
 
@@ -2448,6 +3164,28 @@
 
   document.getElementById('stageResetBtn').addEventListener('click', () => {
     initStage(stage, false);
+  });
+
+  document.getElementById('todaySeedBtn').addEventListener('click', () => {
+    setCourseCode(getTodayCode());
+  });
+
+  document.getElementById('courseSeedInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('startGameBtn').click();
+    }
+  });
+
+  document.getElementById('startGameBtn').addEventListener('click', () => {
+    const inp = document.getElementById('courseSeedInput');
+    setCourseCode(inp ? inp.value : getTodayCode());
+    stage = 1;
+    initStage(stage, true);
+  });
+
+  document.getElementById('backTitleBtn').addEventListener('click', () => {
+    setupTitleScene();
   });
 
   document.getElementById('nextBtn').addEventListener('click', () => {
@@ -2460,8 +3198,7 @@
     }
   });
 
-  // メインループ
-  initStage(1, true);
+  setupTitleScene();
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.033, (now - lastTime) / 1000);
