@@ -1,0 +1,3418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Game Economy Node Simulator</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --bg-dark: #12151c;
+    --bg-panel: #1b202b;
+    --bg-node: #242b38;
+    --border-color: #323b4d;
+    --accent-blue: #3b82f6;
+    --accent-emerald: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-rose: #f43f5e;
+    --accent-purple: #a855f7;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* Header / Toolbar (Desktop) */
+  header {
+    background-color: var(--bg-panel);
+    border-bottom: 1px solid var(--border-color);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 20;
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .brand span.badge {
+    background: var(--accent-blue);
+    color: white;
+    font-size: 0.68rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .controls-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    background-color: #2c3545;
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    padding: 6px 11px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  button:hover { background-color: #384357; }
+  button.primary { background-color: var(--accent-blue); border-color: var(--accent-blue); color: white; }
+  button.primary:hover { background-color: #2563eb; }
+  button.success { background-color: var(--accent-emerald); border-color: var(--accent-emerald); color: white; }
+  button.success:hover { background-color: #059669; }
+  button.warning { background-color: var(--accent-amber); border-color: var(--accent-amber); color: #111827; font-weight: 600; }
+  button.danger { background-color: transparent; border-color: var(--accent-rose); color: var(--accent-rose); }
+  button.danger:hover { background-color: rgba(244, 63, 94, 0.15); }
+  button.purple { background-color: #7e22ce; border-color: #a855f7; color: #fff; }
+  button.purple:hover { background-color: #6b21a8; }
+
+  select, input[type="number"], input[type="text"] {
+    background-color: #131720;
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    padding: 5px 8px;
+    font-size: 0.82rem;
+    outline: none;
+  }
+  select:focus, input:focus { border-color: var(--accent-blue); }
+
+  .sim-status {
+    background: #131720;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .sim-status strong { color: var(--accent-emerald); }
+
+  /* Main Layout */
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .canvas-container {
+    flex: 1;
+    position: relative;
+    overflow: auto;
+    background-image: radial-gradient(#2d3646 1px, transparent 1px);
+    background-size: 24px 24px;
+    touch-action: none;
+  }
+
+  .canvas-inner {
+    position: relative;
+    width: 1400px;
+    height: 1000px;
+    transform-origin: 0 0;
+  }
+
+  #connections-svg, #nodes-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+  #connections-svg { pointer-events: none; z-index: 1; }
+  #nodes-layer { z-index: 2; }
+
+  /* Canvas Zoom Controls */
+  .zoom-controls {
+    position: fixed;
+    top: 64px;
+    left: 14px;
+    z-index: 12;
+    display: flex;
+    gap: 4px;
+    background: rgba(27, 32, 43, 0.92);
+    padding: 4px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+  }
+
+  /* Curve Definition Node & Editor */
+  .node.curve-node .node-header {
+    background: linear-gradient(90deg, rgba(168, 85, 247, 0.30), rgba(36, 43, 56, 0.95));
+    border-left: 5px solid #a855f7;
+  }
+
+  .curve-mini-preview {
+    width: 100%;
+    height: 76px;
+    background: #11151d;
+    border: 1px solid #2e3748;
+    border-radius: 6px;
+    display: block;
+  }
+
+  .curve-io-summary {
+    font-size: 0.7rem;
+    color: #d8b4fe;
+    background: #141821;
+    border: 1px solid #262f40;
+    border-radius: 4px;
+    padding: 4px 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .curve-editor-box {
+    background: #141821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .curve-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 210px;
+    background: #0e1219;
+    border: 1px solid #2d3748;
+    border-radius: 6px;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .curve-editor-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .curve-btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .curve-range-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .curve-range-item { display: flex; flex-direction: column; gap: 2px; font-size: 0.7rem; color: var(--text-muted); }
+  .curve-range-item input { padding: 4px 6px; font-size: 0.78rem; }
+
+  .desktop-curve-drawer {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    width: 390px;
+    max-width: calc(100vw - 450px);
+    background: var(--bg-panel);
+    border: 1px solid #a855f7;
+    border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+    padding: 12px;
+    z-index: 30;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .desktop-curve-drawer.open { display: flex; }
+
+  /* Node Cards */
+  .node {
+    position: absolute;
+    width: 250px;
+    background-color: var(--bg-node);
+    border: 2px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+    user-select: none;
+    transition: box-shadow 0.15s, border-color 0.15s;
+  }
+  .node.selected {
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.45), 0 12px 28px -5px rgba(0, 0, 0, 0.7);
+  }
+  .node.dragging {
+    border-color: var(--accent-amber);
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.45), 0 18px 35px -5px rgba(0, 0, 0, 0.8);
+    z-index: 50 !important;
+    opacity: 0.96;
+  }
+
+  .node-header {
+    padding: 10px;
+    border-bottom: 1px solid var(--border-color);
+    border-radius: 8px 8px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: grab;
+    touch-action: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .node-header:active { cursor: grabbing; }
+
+  .drag-grip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    letter-spacing: -1px;
+  }
+
+  .node.param-node .node-header {
+    background: linear-gradient(90deg, rgba(59, 130, 246, 0.28), rgba(36, 43, 56, 0.95));
+    border-left: 5px solid var(--accent-blue);
+  }
+  .node.func-node .node-header {
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.28), rgba(36, 43, 56, 0.95));
+    border-left: 5px solid var(--accent-emerald);
+  }
+
+  .node-title-input {
+    font-weight: 600;
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 1px 4px;
+  }
+
+  .node-title-text {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.84rem;
+    color: var(--text-main);
+  }
+
+  .node-delete {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    padding: 2px 6px;
+    font-size: 1.1rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .node-delete:hover { color: var(--accent-rose); background: none; }
+
+  .node-body {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+
+  .field-row { display: flex; flex-direction: column; gap: 3px; }
+  .field-row label {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .current-val-display {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #60a5fa;
+    background: #141821;
+    padding: 4px 8px;
+    border-radius: 4px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .input-list-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #181d26;
+    padding: 4px 6px;
+    border-radius: 4px;
+    border: 1px solid #2b3344;
+  }
+  .input-list-item.curve-resource {
+    border-color: rgba(168, 85, 247, 0.55);
+    background: rgba(88, 28, 135, 0.16);
+  }
+
+  .var-badge {
+    background: var(--accent-amber);
+    color: #111827;
+    font-weight: 700;
+    font-size: 0.7rem;
+    padding: 1px 5px;
+    border-radius: 3px;
+    min-width: 24px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .var-badge.curve-badge {
+    background: #a855f7;
+    color: #ffffff;
+  }
+
+  .input-list-item select { flex: 1; min-width: 0; padding: 3px 4px; font-size: 0.75rem; }
+  .btn-mini { padding: 3px 7px; font-size: 0.72rem; }
+
+  .formula-quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .formula-chip {
+    background: rgba(168, 85, 247, 0.18);
+    border: 1px solid rgba(168, 85, 247, 0.55);
+    color: #e9d5ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.68rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .formula-chip:hover {
+    background: rgba(168, 85, 247, 0.35);
+  }
+
+  /* Connection Priority Queue List */
+  .priority-list-box {
+    background: #141821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 205px;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+
+  .priority-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #1e2534;
+    border: 1px solid #323c52;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    user-select: none;
+    transition: border-color 0.12s, background-color 0.12s, transform 0.12s;
+  }
+
+  .priority-item:hover {
+    border-color: var(--accent-emerald);
+  }
+
+  .priority-item.dragging-prio {
+    background: #273247;
+    border-color: var(--accent-amber);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+    opacity: 0.94;
+    z-index: 30;
+  }
+
+  .priority-item.drag-over-top {
+    border-top: 3px solid var(--accent-emerald);
+  }
+
+  .priority-item.drag-over-bottom {
+    border-bottom: 3px solid var(--accent-emerald);
+  }
+
+  .priority-grip {
+    cursor: grab;
+    color: #94a3b8;
+    font-size: 0.92rem;
+    padding: 2px 4px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.05);
+    touch-action: none;
+    flex-shrink: 0;
+  }
+  .priority-grip:active { cursor: grabbing; }
+
+  .priority-rank {
+    background: var(--accent-emerald);
+    color: #06281e;
+    font-weight: 800;
+    font-size: 0.72rem;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .priority-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .priority-name {
+    font-weight: 600;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .priority-sub {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .priority-badge {
+    font-size: 0.66rem;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: #12161f;
+    border: 1px solid #2b3548;
+    color: #cbd5e1;
+    flex-shrink: 0;
+  }
+
+  /* Right Sidebar (Desktop) / Bottom Panel (Mobile) */
+  .sidebar {
+    width: 420px;
+    background-color: var(--bg-panel);
+    border-left: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    z-index: 15;
+    overflow: hidden;
+  }
+
+  .mobile-tabs, .mobile-tool-panel { display: none; }
+
+  .sidebar-section {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .sidebar-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .chart-wrapper {
+    flex: 1;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    min-height: 220px;
+    overflow: hidden;
+  }
+
+  .chart-canvas-box { flex: 1; position: relative; width: 100%; min-height: 160px; }
+
+  .legend-hint {
+    position: fixed;
+    bottom: 12px;
+    left: 12px;
+    background: rgba(27, 32, 43, 0.92);
+    border: 1px solid var(--border-color);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    z-index: 10;
+    pointer-events: none;
+    max-width: calc(100vw - 450px);
+  }
+
+  .formula-help {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    background: #141821;
+    padding: 6px 8px;
+    border-radius: 4px;
+    line-height: 1.45;
+  }
+
+  code {
+    color: #34d399;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  code.purple-code {
+    color: #d8b4fe;
+  }
+
+
+  .nav-history-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: #141821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+  .nav-history-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .nav-history-btn {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .nav-history-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+  .ref-conn-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .ref-conn-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #1a212e;
+    border: 1px solid #2e384d;
+    border-radius: 6px;
+    padding: 7px 9px;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+  .ref-conn-item:hover, .ref-conn-item:active {
+    border-color: var(--accent-emerald);
+    background: #222b3c;
+  }
+  .ref-conn-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+  .ref-conn-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ref-conn-formula {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ref-conn-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .ref-conn-badge.in-role {
+    background: rgba(59, 130, 246, 0.2);
+    color: #93c5fd;
+    border: 1px solid rgba(59, 130, 246, 0.45);
+  }
+  .ref-conn-badge.out-role {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+  }
+  .ref-conn-badge.curve-role {
+    background: rgba(168, 85, 247, 0.22);
+    color: #d8b4fe;
+    border: 1px solid rgba(168, 85, 247, 0.5);
+  }
+
+
+  .chart-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 13, 19, 0.88);
+    z-index: 60;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .chart-modal-overlay.open {
+    display: flex;
+  }
+  .chart-modal-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 1100px;
+    height: 82vh;
+    max-height: 760px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+  .chart-modal-canvas-box {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+  }
+
+  @media (max-width: 768px) {
+    header { padding: 6px 10px; gap: 6px; }
+    .brand { font-size: 0.88rem; }
+    .brand span.badge, .desktop-only, .legend-hint, .sidebar-section.desktop-rules, .desktop-curve-drawer { display: none !important; }
+    .sim-status { padding: 4px 8px; font-size: 0.76rem; gap: 8px; }
+    .workspace { flex-direction: column; }
+    .canvas-container { flex: none; height: 48%; width: 100%; border-bottom: 2px solid var(--accent-blue); }
+    .zoom-controls { top: 44px; left: 8px; padding: 3px; }
+    .curve-canvas-wrap { height: 190px; }
+
+    .sidebar {
+      flex: 1;
+      width: 100%;
+      height: 52%;
+      border-left: none;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .mobile-tabs {
+      display: flex;
+      background: #131720;
+      border-bottom: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+
+    .mobile-tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 9px 2px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      border-bottom: 2px solid transparent;
+    }
+    .mobile-tab-btn.active { color: var(--text-main); background: var(--bg-panel); border-bottom-color: var(--accent-blue); }
+
+    .mobile-scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mobile-tool-panel { display: flex; flex-direction: column; gap: 10px; }
+    .mobile-tool-panel.hidden, .chart-wrapper.hidden, .inspector-panel.hidden { display: none !important; }
+    .chart-wrapper { padding: 10px 12px; min-height: 0; height: 100%; }
+
+    .mobile-control-card {
+      background: #141821;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mobile-control-card h4 { font-size: 0.76rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .mobile-btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .mobile-btn-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+    .mobile-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; }
+    .mobile-row select, .mobile-row input { flex: 1; max-width: 62%; padding: 7px 8px; font-size: 0.85rem; }
+
+    .priority-list-box { max-height: none; flex: 1; }
+    .priority-item { padding: 8px; }
+    .priority-grip { padding: 4px 6px; font-size: 1rem; }
+    .node { width: 215px; touch-action: none; }
+    .node-header { padding: 12px 10px; }
+    .node-body { pointer-events: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span>⚙️ Economy Node Sim</span>
+    <span class="badge">v8.23</span>
+  </div>
+
+  <!-- Desktop Toolbar -->
+  <div class="controls-group desktop-only">
+    <button onclick="addParamNode()" class="primary">＋ パラメータ</button>
+    <button onclick="addFuncNode()" class="success">＋ コネクション(関数)</button>
+    <button onclick="addCurveNode()" class="purple">📈 カーブ定義</button>
+    <button onclick="exportEconomyJSON()" title="現在の構成と進行状況をJSONファイルで保存">💾 JSON保存</button>
+    <button onclick="triggerImportEconomyJSON()" title="JSONファイルから構成を読み込み">📂 JSON読込</button>
+    <button onclick="loadSamplePreset()">📋 サンプル</button>
+    <button onclick="clearAllNodes()" class="danger">🗑️ 全消去</button>
+  </div>
+
+  <div class="controls-group desktop-only">
+    <label style="font-size:0.8rem; color:var(--text-muted);">時間ステップ:</label>
+    <select id="timeUnitSelect" onchange="syncTimeUnit(this.value)">
+      <option value="day">1日単位 (Day)</option>
+      <option value="month">1ヶ月単位 (Month / 30日)</option>
+      <option value="year">1年単位 (Year / 365日)</option>
+    </select>
+
+    <label style="font-size:0.8rem; color:var(--text-muted); margin-left:4px;">速度:</label>
+    <select id="speedSelect" onchange="syncSpeed(this.value)">
+      <option value="800">低速 (0.8s)</option>
+      <option value="300" selected>標準 (0.3s)</option>
+      <option value="80">高速 (0.08s)</option>
+    </select>
+  </div>
+
+  <div class="controls-group desktop-only">
+    <button id="btnPlayPause" onclick="toggleSimulation()" class="warning">▶ 実行</button>
+    <button onclick="stepSimulation()">⏭ 1ステップ</button>
+    <button onclick="resetSimulation()" class="danger">↺ リセット</button>
+  </div>
+
+  <div class="sim-status">
+    <span>経過: <strong id="elapsedDisplay">0 日</strong></span>
+    <span>Step: <strong id="stepCountDisplay">0</strong></span>
+  </div>
+</header>
+<input type="file" id="jsonFileInput" accept=".json,application/json" style="display:none;" onchange="handleImportEconomyJSON(event)">
+
+<div class="workspace">
+  <!-- Node Editor Canvas -->
+  <div class="canvas-container" id="canvasContainer">
+    <div class="zoom-controls">
+      <button class="btn-mini" onclick="changeZoom(-0.15)" title="縮小">−</button>
+      <span id="zoomLabel" style="font-size:0.74rem; padding:2px 6px; color:var(--text-muted); align-self:center;">100%</span>
+      <button class="btn-mini" onclick="changeZoom(0.15)" title="拡大">＋</button>
+      <button class="btn-mini" onclick="resetZoom()" title="リセット">1:1</button>
+    </div>
+
+    <div class="canvas-inner" id="canvasInner">
+      <svg id="connections-svg">
+        <defs>
+          <marker id="arrow-input" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#3b82f6" />
+          </marker>
+          <marker id="arrow-curve" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#a855f7" />
+          </marker>
+          <marker id="arrow-output" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#10b981" />
+          </marker>
+        </defs>
+        <g id="arrows-layer"></g>
+      </svg>
+      <div id="nodes-layer"></div>
+    </div>
+
+    <div class="legend-hint">
+      💡 <strong>操作方法:</strong> 青矢印: パラメータ→関数 / 紫矢印: カーブ定義→関数 / 緑矢印: 関数→パラメータ<br>
+      計算式では <code>in1, in2...</code> に加えて、入力につないだカーブを <code class="purple-code">in1(x)</code> や <code class="purple-code">curve('カーブ名', x)</code> のように変換関数として呼び出せます。
+    </div>
+
+    <div class="desktop-curve-drawer" id="desktopCurveDrawer">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:0.84rem; font-weight:700; color:#d8b4fe;" id="desktopCurveTitle">📈 カーブ定義エディタ</span>
+        <button class="btn-mini" onclick="closeDesktopCurveDrawer()">✕ 閉じる</button>
+      </div>
+      <div id="desktopCurveBody"></div>
+    </div>
+  </div>
+
+  <!-- Sidebar / Mobile Bottom Panel -->
+  <div class="sidebar">
+    <div class="mobile-tabs">
+      <button class="mobile-tab-btn active" id="tabBtnControls" onclick="switchMobileTab('controls')">🎛️ ツール・実行</button>
+      <button class="mobile-tab-btn" id="tabBtnInspector" onclick="switchMobileTab('inspector')">✏️ ノード編集</button>
+      <button class="mobile-tab-btn" id="tabBtnPriority" onclick="switchMobileTab('priority')">🔢 処理順</button>
+      <button class="mobile-tab-btn" id="tabBtnChart" onclick="switchMobileTab('chart')">📈 推移グラフ</button>
+    </div>
+
+    <!-- Mobile Tab 1: Tools & Simulation Controls -->
+    <div class="mobile-scroll-area mobile-tool-panel" id="mobilePanelControls">
+      <div class="mobile-control-card">
+        <h4>シミュレーション操作</h4>
+        <div class="mobile-btn-grid-3">
+          <button id="btnPlayPauseMobile" onclick="toggleSimulation()" class="warning">▶ 実行</button>
+          <button onclick="stepSimulation()">⏭ 1ステップ</button>
+          <button onclick="resetSimulation()" class="danger">↺ リセット</button>
+        </div>
+        <div class="mobile-btn-grid">
+          <button onclick="switchMobileTab('chart')" class="primary">📈 推移グラフを見る</button>
+          <button onclick="exportEconomyJSON()">💾 結果JSON保存</button>
+        </div>
+        <div class="mobile-row">
+          <span>更新単位:</span>
+          <select id="timeUnitSelectMobile" onchange="syncTimeUnit(this.value)">
+            <option value="day">1日単位 (Day)</option>
+            <option value="month">1ヶ月単位 (30日)</option>
+            <option value="year">1年単位 (365日)</option>
+          </select>
+        </div>
+        <div class="mobile-row">
+          <span>実行スピード:</span>
+          <select id="speedSelectMobile" onchange="syncSpeed(this.value)">
+            <option value="800">低速 (0.8s)</option>
+            <option value="300" selected>標準 (0.3s)</option>
+            <option value="80">高速 (0.08s)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mobile-control-card">
+        <h4>ノード追加・データ管理</h4>
+        <div class="mobile-btn-grid-3">
+          <button onclick="addParamNode()" class="primary">＋ パラメータ</button>
+          <button onclick="addFuncNode()" class="success">＋ コネクション</button>
+          <button onclick="addCurveNode()" class="purple">＋ カーブ定義</button>
+        </div>
+        <div class="mobile-btn-grid">
+          <button onclick="exportEconomyJSON()" class="primary">💾 JSONセーブ</button>
+          <button onclick="triggerImportEconomyJSON()">📂 JSONロード</button>
+        </div>
+        <div class="mobile-btn-grid">
+          <button onclick="loadSamplePreset()">📋 サンプル読込</button>
+          <button onclick="clearAllNodes()" class="danger">🗑️ 全ノード消去</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Tab 2: Selected Node Inspector -->
+    <div class="mobile-scroll-area mobile-tool-panel inspector-panel hidden" id="mobilePanelInspector">
+      <div id="mobileInspectorContent"></div>
+    </div>
+
+    <!-- Mobile Tab 3: Connection Priority Order -->
+    <div class="mobile-scroll-area mobile-tool-panel hidden" id="mobilePanelPriority">
+      <div class="mobile-control-card" style="flex:1; min-height:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h4>コネクション処理順（上から優先）</h4>
+          <span style="font-size:0.7rem; color:#34d399;">⋮⋮ ドラッグで入替</span>
+        </div>
+        <div id="priorityListMobile" class="priority-list-box"></div>
+        <div style="font-size:0.7rem; color:var(--text-muted); line-height:1.35;">
+          1日単位のステップ内で上から順に評価します。行をタップすると対象ノードを選択できます。
+        </div>
+      </div>
+    </div>
+
+    <!-- Connection Priority Order Section (Desktop) -->
+    <div class="sidebar-section desktop-rules">
+      <div class="sidebar-title">
+        <span>コネクション処理順（優先度）</span>
+        <span style="font-size:0.68rem; font-weight:500; color:#34d399; text-transform:none;">ドラッグで入替</span>
+      </div>
+      <div id="priorityListDesktop" class="priority-list-box"></div>
+      <div style="font-size:0.68rem; color:var(--text-muted); margin-top:6px; line-height:1.35;">
+        1日単位のステップ内で上から順に評価します。同一パラメータへの複数更新がある場合は上書き(<code>=</code>)が優先順を反映し、加算(<code>+=</code>)は合算されます。
+      </div>
+    </div>
+
+    <!-- Desktop Rules Info -->
+    <div class="sidebar-section desktop-rules">
+      <div class="sidebar-title"><span>計算ルール & カーブ利用仕様</span></div>
+      <div class="formula-help">
+        ・<strong>カーブ定義ノード:</strong> 入力レンジ(X)→出力レンジ(Y)の非線形カーブを定義する入力専用リソースノードです。<br>
+        ・<strong>コネクションでの利用:</strong> インプットにカーブをつなぐと、計算式内で <code class="purple-code">in2(in1)</code> のように関数として変換でき、複数箇所で使い回せます。<br>
+        ・<strong>名前指定呼び出し:</strong> <code class="purple-code">curve('カーブ名', x)</code> でも直接評価可能です。
+      </div>
+    </div>
+
+    <!-- Chart Section -->
+    <div class="chart-wrapper hidden" id="chartWrapperPanel">
+      <div class="sidebar-title">
+        <span>パラメータ推移グラフ</span>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button onclick="openChartModal()" class="btn-mini" title="グラフを拡大してじっくり見る">🔍 拡大</button>
+          <button onclick="exportEconomyJSON()" class="btn-mini primary" title="現在のシミュレーション結果と履歴をJSONで保存">💾 JSON保存</button>
+          <button onclick="clearHistoryOnly()" class="btn-mini">履歴クリア</button>
+        </div>
+      </div>
+      <div class="chart-canvas-box">
+        <canvas id="economyChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // State & Constants
+  // ==========================================
+  const MOBILE_BREAKPOINT = 768;
+  const COLOR_PALETTE = [
+    '#3b82f6', '#10b981', '#f59e0b', '#f43f5e',
+    '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'
+  ];
+
+  let nodes = [];
+  let nextNodeId = 1;
+  let selectedNodeId = null;
+  let selectionHistory = [];
+  let selectionHistoryIndex = -1;
+  let stepCount = 0;
+  let elapsedDays = 0;
+  let isRunning = false;
+  let simTimer = null;
+  let canvasZoom = 1.0;
+
+  let chart = null;
+  let modalChart = null;
+  let chartLabels = ['0'];
+
+  // Node Drag State
+  let draggingNode = null;
+  let dragStartClientX = 0;
+  let dragStartClientY = 0;
+  let dragNodeStartX = 0;
+  let dragNodeStartY = 0;
+  let hasDraggedMoved = false;
+
+  // Touch Gesture State
+  let initialPinchDist = 0;
+  let initialPinchZoom = 1.0;
+  let prevTwoFingerMid = null;
+  let isPanningCanvas = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let scrollStartLeft = 0;
+  let scrollStartTop = 0;
+
+  const isMobileView = () => window.innerWidth <= MOBILE_BREAKPOINT;
+  const getParamNodes = () => nodes.filter(n => n.type === 'param');
+  const getCurveNodes = () => nodes.filter(n => n.type === 'curve');
+  const getInputResourceNodes = () => nodes.filter(n => n.type === 'param' || n.type === 'curve');
+  const getSortedCurvePoints = (node) => [...(node.points || [])].sort((a, b) => a.t - b.t);
+  const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
+
+  // ==========================================
+  // Initialization
+  // ==========================================
+  window.addEventListener('DOMContentLoaded', () => {
+    if (isMobileView()) {
+      canvasZoom = 0.72;
+      applyZoom();
+    }
+    setupCanvasGestures();
+    initChart();
+    loadSamplePreset();
+  });
+
+  function initChart() {
+    const ctx = document.getElementById('economyChart').getContext('2d');
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: chartLabels, datasets: [] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+        },
+        scales: {
+          x: { ticks: { color: '#94a3b8', maxTicksLimit: 8 }, grid: { color: '#262f40' } },
+          y: { ticks: { color: '#94a3b8' }, grid: { color: '#262f40' } }
+        }
+      }
+    });
+  }
+
+  // ==========================================
+  // Mobile Tabs & Sync Helpers
+  // ==========================================
+  function switchMobileTab(tabName) {
+    const tabs = {
+      controls: ['tabBtnControls', 'mobilePanelControls'],
+      inspector: ['tabBtnInspector', 'mobilePanelInspector'],
+      priority: ['tabBtnPriority', 'mobilePanelPriority'],
+      chart: ['tabBtnChart', 'chartWrapperPanel']
+    };
+
+    Object.values(tabs).forEach(([btnId, panelId]) => {
+      document.getElementById(btnId).classList.remove('active');
+      document.getElementById(panelId).classList.add('hidden');
+    });
+
+    const [activeBtnId, activePanelId] = tabs[tabName] || tabs.controls;
+    document.getElementById(activeBtnId).classList.add('active');
+    document.getElementById(activePanelId).classList.remove('hidden');
+
+    if (tabName === 'inspector') renderMobileInspector();
+    if (tabName === 'priority') renderPriorityLists();
+    if (tabName === 'chart' && chart) {
+      updateChart();
+      chart.resize();
+    }
+  }
+
+  function syncTimeUnit(val) {
+    document.getElementById('timeUnitSelect').value = val;
+    document.getElementById('timeUnitSelectMobile').value = val;
+    if (isRunning) { pauseSimulation(); startSimulation(); }
+  }
+
+  function syncSpeed(val) {
+    document.getElementById('speedSelect').value = val;
+    document.getElementById('speedSelectMobile').value = val;
+    if (isRunning) { pauseSimulation(); startSimulation(); }
+  }
+
+  // ==========================================
+  // Canvas Zoom & Touch Gestures
+  // ==========================================
+  function setupCanvasGestures() {
+    const container = document.getElementById('canvasContainer');
+    if (!container) return;
+
+    const startBackgroundPan = (touch) => {
+      isPanningCanvas = true;
+      panStartX = touch.clientX;
+      panStartY = touch.clientY;
+      scrollStartLeft = container.scrollLeft;
+      scrollStartTop = container.scrollTop;
+    };
+
+    container.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        stopNodeDrag();
+        isPanningCanvas = false;
+        const [t1, t2] = e.touches;
+        initialPinchDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        initialPinchZoom = canvasZoom;
+        prevTwoFingerMid = { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
+      } else if (e.touches.length === 1) {
+        const nodeEl = e.target.closest('.node');
+        if (nodeEl && !e.target.closest('button, input, select')) {
+          beginNodeDrag(e.touches[0].clientX, e.touches[0].clientY, nodeEl.id.replace('dom_', ''));
+        } else if (!nodeEl && !e.target.closest('.zoom-controls')) {
+          startBackgroundPan(e.touches[0]);
+        }
+      }
+    }, { passive: false });
+
+    container.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && initialPinchDist > 0) {
+        e.preventDefault();
+        const rect = container.getBoundingClientRect();
+        const [t1, t2] = e.touches;
+        const currentDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const currentMid = { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
+
+        if (prevTwoFingerMid) {
+          container.scrollLeft -= currentMid.x - prevTwoFingerMid.x;
+          container.scrollTop -= currentMid.y - prevTwoFingerMid.y;
+        }
+
+        const newZoom = clamp(Math.round(initialPinchZoom * (currentDist / initialPinchDist) * 100) / 100, 0.35, 2.0);
+        if (newZoom !== canvasZoom) {
+          const offsetX = currentMid.x - rect.left;
+          const offsetY = currentMid.y - rect.top;
+          const worldX = (container.scrollLeft + offsetX) / canvasZoom;
+          const worldY = (container.scrollTop + offsetY) / canvasZoom;
+
+          canvasZoom = newZoom;
+          applyZoom();
+
+          container.scrollLeft = worldX * canvasZoom - offsetX;
+          container.scrollTop = worldY * canvasZoom - offsetY;
+        }
+        prevTwoFingerMid = currentMid;
+      } else if (e.touches.length === 1 && draggingNode) {
+        e.preventDefault();
+        moveNodeDrag(e.touches[0].clientX, e.touches[0].clientY);
+      } else if (e.touches.length === 1 && isPanningCanvas) {
+        e.preventDefault();
+        container.scrollLeft = scrollStartLeft - (e.touches[0].clientX - panStartX);
+        container.scrollTop = scrollStartTop - (e.touches[0].clientY - panStartY);
+      }
+    }, { passive: false });
+
+    container.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        initialPinchDist = 0;
+        prevTwoFingerMid = null;
+      }
+      if (e.touches.length === 1 && !e.target.closest('.node, .zoom-controls')) {
+        startBackgroundPan(e.touches[0]);
+      } else if (e.touches.length === 0) {
+        if (draggingNode && !hasDraggedMoved && isMobileView()) {
+          selectNode(draggingNode.id, true);
+        }
+        stopNodeDrag();
+        isPanningCanvas = false;
+      }
+    });
+  }
+
+  function changeZoom(delta) {
+    canvasZoom = clamp(Math.round((canvasZoom + delta) * 100) / 100, 0.35, 2.0);
+    applyZoom();
+  }
+
+  function resetZoom() {
+    canvasZoom = 1.0;
+    applyZoom();
+  }
+
+  function applyZoom() {
+    document.getElementById('canvasInner').style.transform = `scale(${canvasZoom})`;
+    document.getElementById('zoomLabel').textContent = `${Math.round(canvasZoom * 100)}%`;
+  }
+
+  // ==========================================
+  // Unified Node Dragging & Nudging
+  // ==========================================
+  function beginNodeDrag(clientX, clientY, id) {
+    const node = nodes.find(n => n.id === id);
+    if (!node) return;
+    draggingNode = node;
+    dragStartClientX = clientX;
+    dragStartClientY = clientY;
+    dragNodeStartX = node.x;
+    dragNodeStartY = node.y;
+    hasDraggedMoved = false;
+
+    selectNode(id, false);
+    document.getElementById(`dom_${id}`)?.classList.add('dragging');
+  }
+
+  function moveNodeDrag(clientX, clientY) {
+    if (!draggingNode) return;
+    const rawDx = clientX - dragStartClientX;
+    const rawDy = clientY - dragStartClientY;
+    if (Math.hypot(rawDx, rawDy) > 5) hasDraggedMoved = true;
+
+    updateNodePosition(
+      draggingNode,
+      Math.max(10, Math.round(dragNodeStartX + rawDx / canvasZoom)),
+      Math.max(10, Math.round(dragNodeStartY + rawDy / canvasZoom))
+    );
+
+    const container = document.getElementById('canvasContainer');
+    const rect = container.getBoundingClientRect();
+    const edge = 35, step = 10;
+    if (clientX > rect.right - edge) container.scrollLeft += step;
+    if (clientX < rect.left + edge) container.scrollLeft -= step;
+    if (clientY > rect.bottom - edge) container.scrollTop += step;
+    if (clientY < rect.top + edge) container.scrollTop -= step;
+  }
+
+  function stopNodeDrag() {
+    if (draggingNode) {
+      document.getElementById(`dom_${draggingNode.id}`)?.classList.remove('dragging');
+      renderMobileInspector();
+    }
+    draggingNode = null;
+  }
+
+  function updateNodePosition(node, x, y) {
+    node.x = x;
+    node.y = y;
+    const el = document.getElementById(`dom_${node.id}`);
+    if (el) {
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+    }
+    renderArrows();
+  }
+
+  function nudgeSelectedNode(dx, dy) {
+    const node = nodes.find(n => n.id === selectedNodeId);
+    if (!node) return;
+    updateNodePosition(node, Math.max(10, node.x + dx), Math.max(10, node.y + dy));
+    renderMobileInspector();
+  }
+
+  function startMouseDrag(e, id) {
+    if (e.pointerType === 'touch' || e.target.closest('input, button')) return;
+    beginNodeDrag(e.clientX, e.clientY, id);
+  }
+
+  window.addEventListener('mousemove', (e) => { if (draggingNode) moveNodeDrag(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', stopNodeDrag);
+
+  // ==========================================
+  // Node Creation, Selection & Deletion
+  // ==========================================
+  function resetSelectionHistory(initialId = null) {
+    if (initialId) {
+      selectionHistory = [initialId];
+      selectionHistoryIndex = 0;
+    } else {
+      selectionHistory = [];
+      selectionHistoryIndex = -1;
+    }
+  }
+
+  function pushSelectionHistory(id) {
+    if (!id) return;
+    if (selectionHistory[selectionHistoryIndex] === id) return;
+    selectionHistory = selectionHistory.slice(0, selectionHistoryIndex + 1);
+    selectionHistory.push(id);
+    if (selectionHistory.length > 50) {
+      selectionHistory.shift();
+    }
+    selectionHistoryIndex = selectionHistory.length - 1;
+  }
+
+  function getValidHistoryPrevIndex() {
+    for (let i = selectionHistoryIndex - 1; i >= 0; i--) {
+      if (nodes.some(n => n.id === selectionHistory[i]) && selectionHistory[i] !== selectedNodeId) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function getValidHistoryNextIndex() {
+    for (let i = selectionHistoryIndex + 1; i < selectionHistory.length; i++) {
+      if (nodes.some(n => n.id === selectionHistory[i]) && selectionHistory[i] !== selectedNodeId) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function navigateSelectionHistory(delta) {
+    const targetIdx = delta < 0 ? getValidHistoryPrevIndex() : getValidHistoryNextIndex();
+    if (targetIdx === -1) return;
+    selectionHistoryIndex = targetIdx;
+    const targetId = selectionHistory[targetIdx];
+    selectNode(targetId, false, { skipHistory: true, centerView: true });
+  }
+
+  function scrollNodeIntoView(node) {
+    if (!node) return;
+    const container = document.getElementById('canvasContainer');
+    const el = document.getElementById(`dom_${node.id}`);
+    if (!container) return;
+    const nodeW = el?.offsetWidth || 240;
+    const nodeH = el?.offsetHeight || 150;
+    const targetLeft = Math.max(0, (node.x + nodeW / 2) * canvasZoom - container.clientWidth / 2);
+    const targetTop = Math.max(0, (node.y + nodeH / 2) * canvasZoom - container.clientHeight / 2);
+    container.scrollTo({ left: targetLeft, top: targetTop, behavior: 'smooth' });
+  }
+
+  function jumpToRelatedNode(targetId) {
+    if (!nodes.some(n => n.id === targetId)) return;
+    selectNode(targetId, true, { centerView: true });
+  }
+
+  function selectNode(id, openInspectorOnMobile = false, options = {}) {
+    if (id && !options.skipHistory) {
+      pushSelectionHistory(id);
+    }
+    selectedNodeId = id;
+    document.querySelectorAll('.node').forEach(el => el.classList.remove('selected'));
+    if (id) document.getElementById(`dom_${id}`)?.classList.add('selected');
+
+    renderMobileInspector();
+    renderPriorityLists();
+    const targetNode = nodes.find(n => n.id === id);
+
+    if (options.centerView && targetNode) {
+      scrollNodeIntoView(targetNode);
+    }
+
+    if (!isMobileView()) {
+      if (targetNode?.type === 'curve') openDesktopCurveDrawer(id);
+      else closeDesktopCurveDrawer();
+    } else if (openInspectorOnMobile && id) {
+      switchMobileTab('inspector');
+    }
+  }
+
+  function addParamNode(customData = null) {
+    const id = customData?.id || `param_${nextNodeId++}`;
+    const index = getParamNodes().length;
+    const initVal = customData?.initialValue ?? 100;
+    const node = {
+      id,
+      type: 'param',
+      name: customData?.name || `パラメータ ${index + 1}`,
+      x: customData?.x ?? (50 + (index % 3) * 260),
+      y: customData?.y ?? (50 + Math.floor(index / 3) * 190),
+      initialValue: initVal,
+      currentValue: initVal,
+      color: customData?.color || COLOR_PALETTE[index % COLOR_PALETTE.length],
+      history: [initVal]
+    };
+    nodes.push(node);
+    renderAll();
+    updateChart();
+    if (!customData) selectNode(node.id, true);
+    return node;
+  }
+
+  function addFuncNode(customData = null) {
+    const id = customData?.id || `func_${nextNodeId++}`;
+    const paramNodes = getParamNodes();
+    const index = nodes.filter(n => n.type === 'func').length;
+
+    const node = {
+      id,
+      type: 'func',
+      name: customData?.name || `関数コネクション ${index + 1}`,
+      x: customData?.x ?? (340 + (index % 2) * 270),
+      y: customData?.y ?? (120 + index * 200),
+      inputs: customData?.inputs || (paramNodes[0] ? [paramNodes[0].id] : []),
+      formula: customData?.formula || 'in1 * 0.1',
+      outputId: customData?.outputId !== undefined ? customData.outputId : (paramNodes[1]?.id || paramNodes[0]?.id || ''),
+      outputMode: customData?.outputMode || 'add',
+      frequency: customData?.frequency || 'day',
+      intervalDays: Math.max(1, parseInt(customData?.intervalDays, 10) || 7)
+    };
+    nodes.push(node);
+    renderAll();
+    if (!customData) selectNode(node.id, true);
+    return node;
+  }
+
+  function deleteNode(id) {
+    nodes = nodes.filter(n => n.id !== id);
+    nodes.forEach(n => {
+      if (n.type === 'func') {
+        n.inputs = n.inputs.filter(inpId => inpId !== id);
+        if (n.outputId === id) n.outputId = '';
+      }
+    });
+    if (selectedNodeId === id) {
+      selectedNodeId = null;
+      closeDesktopCurveDrawer();
+    }
+    renderAll();
+    updateChart();
+  }
+
+  // ==========================================
+  // HTML Template Helpers
+  // ==========================================
+  function buildParamOptions(selectedId, emptyLabel = '-- 未選択 --') {
+    const opts = getParamNodes().map(p =>
+      `<option value="${p.id}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
+    ).join('');
+    return `<option value="">${emptyLabel}</option>${opts}`;
+  }
+
+  function buildFuncInputOptions(selectedId, emptyLabel = '-- 未選択 --') {
+    const paramOpts = getParamNodes().map(p =>
+      `<option value="${p.id}" ${p.id === selectedId ? 'selected' : ''}>🔵 ${escapeHtml(p.name)}</option>`
+    ).join('');
+    const curveOpts = getCurveNodes().map(c =>
+      `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>📈 [カーブ] ${escapeHtml(c.name)}</option>`
+    ).join('');
+
+    let html = `<option value="">${emptyLabel}</option>`;
+    if (paramOpts) html += `<optgroup label="パラメータ (値)">${paramOpts}</optgroup>`;
+    if (curveOpts) html += `<optgroup label="カーブ定義 (変換関数)">${curveOpts}</optgroup>`;
+    return html;
+  }
+
+  function buildFrequencyOptions(selectedFreq) {
+    return `
+      <option value="day" ${selectedFreq === 'day' ? 'selected' : ''}>毎日 (Daily)</option>
+      <option value="custom" ${selectedFreq === 'custom' ? 'selected' : ''}>N日ごと (Custom)</option>
+      <option value="month" ${selectedFreq === 'month' ? 'selected' : ''}>毎月 (Monthly / 30日毎)</option>
+      <option value="year" ${selectedFreq === 'year' ? 'selected' : ''}>毎年 (Yearly / 365日毎)</option>
+    `;
+  }
+
+  function updateFuncInterval(funcId, rawVal, shouldRebuild = false) {
+    const node = nodes.find(n => n.id === funcId && n.type === 'func');
+    if (!node) return;
+    const parsed = parseInt(rawVal, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      node.intervalDays = parsed;
+      renderPriorityLists();
+      if (shouldRebuild) renderAll();
+    }
+  }
+
+  function buildOutputModeOptions(selectedMode, addFirst = true) {
+    const addOpt = `<option value="add" ${selectedMode === 'add' ? 'selected' : ''}>加算 (+=)</option>`;
+    const setOpt = `<option value="set" ${selectedMode === 'set' ? 'selected' : ''}>上書き (=)</option>`;
+    return addFirst ? `${addOpt}${setOpt}` : `${setOpt}${addOpt}`;
+  }
+
+  function buildNodeTitleHTML(node, isMobile, desktopWidth) {
+    if (isMobile) return `<span class="node-title-text">${escapeHtml(node.name)}</span>`;
+    return `<input type="text" class="node-title-input" value="${escapeHtml(node.name)}"
+      onchange="updateNodeProp('${node.id}', 'name', this.value)"
+      onmousedown="event.stopPropagation()" style="width:${desktopWidth}px;">`;
+  }
+
+  // ==========================================
+  // Rendering Nodes, Inspector & SVG Arrows
+  // ==========================================
+  function renderAll() {
+    renderNodes();
+    renderArrows();
+    renderPriorityLists();
+    renderMobileInspector();
+  }
+
+  function renderNodes() {
+    const layer = document.getElementById('nodes-layer');
+    layer.innerHTML = '';
+
+    const isMobile = isMobileView();
+
+    nodes.forEach(node => {
+      const el = document.createElement('div');
+      const typeClass = node.type === 'param' ? 'param-node' : (node.type === 'curve' ? 'curve-node' : 'func-node');
+      el.className = `node ${typeClass} ${node.id === selectedNodeId ? 'selected' : ''}`;
+      el.id = `dom_${node.id}`;
+      el.style.left = `${node.x}px`;
+      el.style.top = `${node.y}px`;
+      el.onclick = () => { if (!isMobile) selectNode(node.id, false); };
+
+      if (node.type === 'param') {
+        el.innerHTML = `
+          <div class="node-header" onmousedown="startMouseDrag(event, '${node.id}')">
+            <span class="drag-grip" title="ドラッグで移動">⋮⋮</span>
+            <span style="display:inline-block; flex-shrink:0; width:10px; height:10px; border-radius:50%; background:${node.color};"></span>
+            ${buildNodeTitleHTML(node, isMobile, 135)}
+            <button class="node-delete" onclick="event.stopPropagation(); deleteNode('${node.id}')" title="削除">×</button>
+          </div>
+          <div class="node-body">
+            <div class="field-row">
+              <label>初期値 (Initial Value)</label>
+              <input type="number" step="any" value="${node.initialValue}"
+                oninput="updateParamInitial('${node.id}', this.value, false)"
+                onchange="updateParamInitial('${node.id}', this.value, false)">
+            </div>
+            <div class="field-row">
+              <label>現在値 (Current Value)</label>
+              <div class="current-val-display" id="val_${node.id}">${formatNumber(node.currentValue)}</div>
+            </div>
+          </div>
+        `;
+      } else if (node.type === 'func') {
+        const connectedCurveVars = [];
+        const inputsHtml = node.inputs.map((inpId, idx) => {
+          const inpNode = nodes.find(n => n.id === inpId);
+          const isCurve = inpNode?.type === 'curve';
+          if (isCurve) connectedCurveVars.push(`in${idx + 1}(in1)`);
+          return `
+            <div class="input-list-item ${isCurve ? 'curve-resource' : ''}">
+              <span class="var-badge ${isCurve ? 'curve-badge' : ''}" title="${isCurve ? 'カーブ関数として呼び出し可能' : 'パラメータ値'}">in${idx + 1}${isCurve ? '()' : ''}</span>
+              <select onchange="updateFuncInput('${node.id}', ${idx}, this.value)">${buildFuncInputOptions(inpId)}</select>
+              <button class="btn-mini danger" onclick="removeFuncInput('${node.id}', ${idx})" title="削除">−</button>
+            </div>
+          `;
+        }).join('');
+
+        const curveHintChips = connectedCurveVars.length > 0
+          ? `<div class="formula-quick-bar">
+              ${connectedCurveVars.map(expr => `<span class="formula-chip" onclick="insertFormulaSnippet('${node.id}', '${expr}')" title="クリックで式に挿入">+ ${expr}</span>`).join('')}
+            </div>`
+          : '';
+
+        el.innerHTML = `
+          <div class="node-header" onmousedown="startMouseDrag(event, '${node.id}')">
+            <span class="drag-grip" title="ドラッグで移動">⋮⋮</span>
+            ${buildNodeTitleHTML(node, isMobile, 150)}
+            <button class="node-delete" onclick="event.stopPropagation(); deleteNode('${node.id}')" title="削除">×</button>
+          </div>
+          <div class="node-body">
+            <div class="field-row">
+              <label>
+                <span>インプット (値 / カーブ)</span>
+                <button class="btn-mini primary" onclick="addFuncInput('${node.id}')">＋ 追加</button>
+              </label>
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                ${inputsHtml || '<span style="color:#64748b; font-size:0.72rem;">インプットなし</span>'}
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label>計算式 (Formula)</label>
+              <input type="text" id="formulaInput_${node.id}" value="${escapeHtml(node.formula)}" placeholder="例: in2(in1) * 100"
+                onchange="updateNodeProp('${node.id}', 'formula', this.value)"
+                style="font-family:monospace; color:#34d399;">
+              ${curveHintChips}
+            </div>
+
+            <div class="field-row">
+              <label>更新頻度 (Cycle)</label>
+              <div style="display:flex; gap:4px; align-items:center;">
+                <select style="flex:1;" onchange="updateNodeProp('${node.id}', 'frequency', this.value)">${buildFrequencyOptions(node.frequency)}</select>
+                ${node.frequency === 'custom' ? `
+                  <input type="number" min="1" step="1" value="${node.intervalDays || 7}" style="width:58px; text-align:right;"
+                    oninput="updateFuncInterval('${node.id}', this.value, false)"
+                    onchange="updateFuncInterval('${node.id}', this.value, true)">
+                  <span style="font-size:0.72rem; color:var(--text-muted); white-space:nowrap;">日毎</span>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label>アウトプット先 & 反映</label>
+              <div style="display:flex; gap:4px;">
+                <select style="flex:1;" onchange="updateFuncOutput('${node.id}', this.value)">${buildParamOptions(node.outputId, '-- 出力先なし --')}</select>
+                <select style="width:76px;" onchange="updateNodeProp('${node.id}', 'outputMode', this.value)">${buildOutputModeOptions(node.outputMode, true)}</select>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (node.type === 'curve') {
+        const refCount = nodes.filter(n => n.type === 'func' && n.inputs.includes(node.id)).length;
+
+        el.innerHTML = `
+          <div class="node-header" onmousedown="startMouseDrag(event, '${node.id}')">
+            <span class="drag-grip" title="ドラッグで移動">⋮⋮</span>
+            <span style="font-size:0.85rem;">📈</span>
+            ${buildNodeTitleHTML(node, isMobile, 130)}
+            <button class="node-delete" onclick="event.stopPropagation(); deleteNode('${node.id}')" title="削除">×</button>
+          </div>
+          <div class="node-body">
+            <canvas id="miniCurve_${node.id}" class="curve-mini-preview"></canvas>
+            <div class="curve-io-summary">
+              <span>入力定義 X: ${node.inMin} 〜 ${node.inMax}</span>
+              <span>Y: ${node.outMin} 〜 ${node.outMax}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.7rem; color:var(--text-muted);">
+              <span>入力専用カーブ定義</span>
+              <span style="color:#d8b4fe; font-weight:600;">参照中: ${refCount} 箇所</span>
+            </div>
+          </div>
+        `;
+      }
+
+      layer.appendChild(el);
+    });
+    drawMiniCurvePreviews();
+  }
+
+  function buildHistoryNavBarHTML() {
+    const prevIdx = getValidHistoryPrevIndex();
+    const nextIdx = getValidHistoryNextIndex();
+    const prevNode = prevIdx !== -1 ? nodes.find(n => n.id === selectionHistory[prevIdx]) : null;
+    const nextNode = nextIdx !== -1 ? nodes.find(n => n.id === selectionHistory[nextIdx]) : null;
+    const posLabel = selectionHistory.length > 0 && selectionHistoryIndex >= 0
+      ? `履歴 ${selectionHistoryIndex + 1}/${selectionHistory.length}`
+      : '選択履歴';
+
+    return `
+      <div class="nav-history-bar">
+        <div class="nav-history-btns">
+          <button class="nav-history-btn" onclick="navigateSelectionHistory(-1)" ${prevIdx === -1 ? 'disabled' : ''} title="${prevNode ? escapeHtml(prevNode.name) : '前のノードへ戻る'}">◀ 戻る</button>
+          <button class="nav-history-btn" onclick="navigateSelectionHistory(1)" ${nextIdx === -1 ? 'disabled' : ''} title="${nextNode ? escapeHtml(nextNode.name) : '次のノードへ進む'}">進む ▶</button>
+        </div>
+        <span style="font-size:0.72rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${posLabel}</span>
+      </div>
+    `;
+  }
+
+  function renderMobileInspector() {
+    const container = document.getElementById('mobileInspectorContent');
+    if (!container) return;
+
+    const historyBarHtml = buildHistoryNavBarHTML();
+    const node = nodes.find(n => n.id === selectedNodeId);
+    if (!node) {
+      container.innerHTML = `
+        ${historyBarHtml}
+        <div class="mobile-control-card">
+          <p style="font-size:0.82rem; color:var(--text-muted); text-align:center; padding:12px 0;">
+            上のノードをタップすると編集・位置微調整ができます。
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    const positionPadHtml = `
+      ${historyBarHtml}
+      <div class="mobile-control-card" style="padding:8px 10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.76rem; color:var(--text-muted);">📍 位置移動 (X:${node.x}, Y:${node.y})</span>
+          <div style="display:flex; gap:4px;">
+            <button class="btn-mini" onclick="nudgeSelectedNode(-30, 0)">◀</button>
+            <button class="btn-mini" onclick="nudgeSelectedNode(0, -30)">▲</button>
+            <button class="btn-mini" onclick="nudgeSelectedNode(0, 30)">▼</button>
+            <button class="btn-mini" onclick="nudgeSelectedNode(30, 0)">▶</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    if (node.type === 'param') {
+      const funcNodes = getOrderedFuncNodes();
+      const usedAsInputFuncs = funcNodes
+        .map(fn => {
+          const slots = fn.inputs
+            .map((inpId, idx) => (inpId === node.id ? `in${idx + 1}` : null))
+            .filter(Boolean);
+          return slots.length > 0 ? { fn, slots } : null;
+        })
+        .filter(Boolean);
+
+      const usedAsOutputFuncs = funcNodes.filter(fn => fn.outputId === node.id);
+
+      const inputRefListHtml = usedAsInputFuncs.length > 0
+        ? `<div class="ref-conn-list">
+            ${usedAsInputFuncs.map(({ fn, slots }) => `
+              <div class="ref-conn-item" onclick="jumpToRelatedNode('${fn.id}')">
+                <div class="ref-conn-main">
+                  <span class="ref-conn-title">🟢 ${escapeHtml(fn.name)}</span>
+                  <span class="ref-conn-formula">${escapeHtml(fn.formula || '')}</span>
+                </div>
+                <span class="ref-conn-badge in-role">${slots.join(', ')}</span>
+              </div>
+            `).join('')}
+          </div>`
+        : `<div style="font-size:0.74rem; color:var(--text-muted); padding:4px 2px;">入力として参照しているコネクションはありません</div>`;
+
+      const outputRefListHtml = usedAsOutputFuncs.length > 0
+        ? `<div class="ref-conn-list">
+            ${usedAsOutputFuncs.map(fn => `
+              <div class="ref-conn-item" onclick="jumpToRelatedNode('${fn.id}')">
+                <div class="ref-conn-main">
+                  <span class="ref-conn-title">🟢 ${escapeHtml(fn.name)}</span>
+                  <span class="ref-conn-formula">${escapeHtml(fn.formula || '')}</span>
+                </div>
+                <span class="ref-conn-badge out-role">${fn.outputMode === 'add' ? '加算 (+=)' : '上書き (=)'}</span>
+              </div>
+            `).join('')}
+          </div>`
+        : `<div style="font-size:0.74rem; color:var(--text-muted); padding:4px 2px;">このパラメータへ出力するコネクションはありません</div>`;
+
+      container.innerHTML = `
+        ${positionPadHtml}
+        <div class="mobile-control-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="color:#60a5fa;">🔵 パラメータノード編集</h4>
+            <button class="btn-mini danger" onclick="deleteNode('${node.id}')">削除</button>
+          </div>
+          <div class="mobile-row">
+            <span>ノード名:</span>
+            <input type="text" value="${escapeHtml(node.name)}" onchange="updateNodeProp('${node.id}', 'name', this.value)">
+          </div>
+          <div class="mobile-row">
+            <span>初期値:</span>
+            <input type="number" step="any" value="${node.initialValue}"
+              oninput="updateParamInitial('${node.id}', this.value, false)"
+              onchange="updateParamInitial('${node.id}', this.value, true)">
+          </div>
+          <div class="mobile-row">
+            <span>現在値:</span>
+            <strong id="mobileCurVal_${node.id}" style="color:#60a5fa; font-size:1.05rem;">${formatNumber(node.currentValue)}</strong>
+          </div>
+        </div>
+
+        <div class="mobile-control-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="color:#93c5fd;">📤 入力として使われているコネクション (${usedAsInputFuncs.length})</h4>
+            <span style="font-size:0.68rem; color:var(--text-muted);">タップで選択</span>
+          </div>
+          ${inputRefListHtml}
+        </div>
+
+        <div class="mobile-control-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="color:#6ee7b7;">📥 出力先として使っているコネクション (${usedAsOutputFuncs.length})</h4>
+            <span style="font-size:0.68rem; color:var(--text-muted);">タップで選択</span>
+          </div>
+          ${outputRefListHtml}
+        </div>
+      `;
+    } else if (node.type === 'func') {
+      const connectedCurveVars = [];
+      const inputsHtml = node.inputs.map((inpId, idx) => {
+        const inpNode = nodes.find(n => n.id === inpId);
+        const isCurve = inpNode?.type === 'curve';
+        if (isCurve) connectedCurveVars.push(`in${idx + 1}(in1)`);
+        return `
+          <div class="input-list-item ${isCurve ? 'curve-resource' : ''}" style="padding:6px;">
+            <span class="var-badge ${isCurve ? 'curve-badge' : ''}">in${idx + 1}${isCurve ? '()' : ''}</span>
+            <select style="font-size:0.85rem; padding:5px;" onchange="updateFuncInput('${node.id}', ${idx}, this.value)">${buildFuncInputOptions(inpId)}</select>
+            <button class="btn-mini danger" onclick="removeFuncInput('${node.id}', ${idx})">−</button>
+          </div>
+        `;
+      }).join('');
+
+      const curveHintChips = connectedCurveVars.length > 0
+        ? `<div class="formula-quick-bar" style="margin-top:4px;">
+            ${connectedCurveVars.map(expr => `<span class="formula-chip" onclick="insertFormulaSnippet('${node.id}', '${expr}', true)">+ ${expr}</span>`).join('')}
+          </div>`
+        : '';
+
+      container.innerHTML = `
+        ${positionPadHtml}
+        <div class="mobile-control-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="color:#34d399;">🟢 コネクション(関数)編集</h4>
+            <button class="btn-mini danger" onclick="deleteNode('${node.id}')">削除</button>
+          </div>
+          <div class="mobile-row">
+            <span>関数名:</span>
+            <input type="text" value="${escapeHtml(node.name)}" onchange="updateNodeProp('${node.id}', 'name', this.value)">
+          </div>
+          <div class="field-row">
+            <label style="font-size:0.8rem;">
+              <span>インプット (パラメータ / カーブ定義)</span>
+              <button class="btn-mini primary" onclick="addFuncInput('${node.id}')">＋ インプット追加</button>
+            </label>
+            <div style="display:flex; flex-direction:column; gap:5px; margin-top:4px;">
+              ${inputsHtml || '<span style="color:#64748b; font-size:0.78rem;">インプットなし</span>'}
+            </div>
+          </div>
+          <div class="field-row">
+            <label style="font-size:0.8rem;">計算式 (カーブ入力は in2(x) のように関数呼出可)</label>
+            <input type="text" id="mobileFormulaInput_${node.id}" value="${escapeHtml(node.formula)}"
+              onchange="updateNodeProp('${node.id}', 'formula', this.value)"
+              style="font-family:monospace; color:#34d399; font-size:0.9rem; padding:7px;">
+            ${curveHintChips}
+          </div>
+          <div class="mobile-row">
+            <span>更新頻度:</span>
+            <select onchange="updateNodeProp('${node.id}', 'frequency', this.value)">${buildFrequencyOptions(node.frequency)}</select>
+          </div>
+          ${node.frequency === 'custom' ? `
+            <div class="mobile-row">
+              <span>実行間隔 (日):</span>
+              <input type="number" min="1" step="1" value="${node.intervalDays || 7}"
+                oninput="updateFuncInterval('${node.id}', this.value, false)"
+                onchange="updateFuncInterval('${node.id}', this.value, true)">
+            </div>
+          ` : ''}
+          <div class="mobile-row">
+            <span>アウトプット先:</span>
+            <select onchange="updateFuncOutput('${node.id}', this.value)">${buildParamOptions(node.outputId, '-- 出力先なし --')}</select>
+          </div>
+          <div class="mobile-row">
+            <span>反映モード:</span>
+            <select onchange="updateNodeProp('${node.id}', 'outputMode', this.value)">${buildOutputModeOptions(node.outputMode, true)}</select>
+          </div>
+        </div>
+
+        ${(() => {
+          const validInputs = node.inputs
+            .map((inpId, idx) => {
+              const target = nodes.find(n => n.id === inpId);
+              return target ? { target, slot: `in${idx + 1}` } : null;
+            })
+            .filter(Boolean);
+
+          const inListHtml = validInputs.length > 0
+            ? `<div class="ref-conn-list">
+                ${validInputs.map(({ target, slot }) => {
+                  const isCurve = target.type === 'curve';
+                  const icon = isCurve ? '📈' : '🔵';
+                  const subText = isCurve
+                    ? `X: ${target.inMin}〜${target.inMax} → Y: ${target.outMin}〜${target.outMax}`
+                    : `現在値: ${formatNumber(target.currentValue)}（初期値: ${formatNumber(target.initialValue)}）`;
+                  return `
+                    <div class="ref-conn-item" onclick="jumpToRelatedNode('${target.id}')">
+                      <div class="ref-conn-main">
+                        <span class="ref-conn-title">${icon} ${escapeHtml(target.name)}</span>
+                        <span class="ref-conn-formula">${escapeHtml(subText)}</span>
+                      </div>
+                      <span class="ref-conn-badge ${isCurve ? 'curve-role' : 'in-role'}">${slot}${isCurve ? '()' : ''}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+            : `<div style="font-size:0.74rem; color:var(--text-muted); padding:4px 2px;">接続されているインプットノードはありません</div>`;
+
+          const outTarget = node.outputId ? nodes.find(n => n.id === node.outputId) : null;
+          const outListHtml = outTarget
+            ? `<div class="ref-conn-list">
+                <div class="ref-conn-item" onclick="jumpToRelatedNode('${outTarget.id}')">
+                  <div class="ref-conn-main">
+                    <span class="ref-conn-title">🔵 ${escapeHtml(outTarget.name)}</span>
+                    <span class="ref-conn-formula">現在値: ${formatNumber(outTarget.currentValue)}（初期値: ${formatNumber(outTarget.initialValue)}）</span>
+                  </div>
+                  <span class="ref-conn-badge out-role">${node.outputMode === 'add' ? '加算 (+=)' : '上書き (=)'}</span>
+                </div>
+              </div>`
+            : `<div style="font-size:0.74rem; color:var(--text-muted); padding:4px 2px;">アウトプット先のパラメータは未選択です</div>`;
+
+          return `
+            <div class="mobile-control-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h4 style="color:#93c5fd;">📥 インプット元ノード (${validInputs.length})</h4>
+                <span style="font-size:0.68rem; color:var(--text-muted);">タップで移動</span>
+              </div>
+              ${inListHtml}
+            </div>
+
+            <div class="mobile-control-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h4 style="color:#6ee7b7;">📤 アウトプット先ノード (${outTarget ? 1 : 0})</h4>
+                <span style="font-size:0.68rem; color:var(--text-muted);">タップで移動</span>
+              </div>
+              ${outListHtml}
+            </div>
+          `;
+        })()}
+      `;
+    } else if (node.type === 'curve') {
+      container.innerHTML = `${positionPadHtml}${buildCurveEditorHTML(node)}`;
+      bindInteractiveCurveCanvases();
+    }
+  }
+
+  function insertFormulaSnippet(funcId, snippet, isMobileInput = false) {
+    const node = nodes.find(n => n.id === funcId && n.type === 'func');
+    if (!node) return;
+    const inputEl = document.getElementById(isMobileInput ? `mobileFormulaInput_${funcId}` : `formulaInput_${funcId}`);
+    const current = inputEl ? inputEl.value : node.formula;
+    const nextFormula = current.trim() ? `${current} * ${snippet}` : snippet;
+    node.formula = nextFormula;
+    renderAll();
+  }
+
+  function getNodeRect(node, defaultH = 130) {
+    const el = document.getElementById(`dom_${node.id}`);
+    if (!el) return null;
+    return { x: node.x, y: node.y, w: el.offsetWidth || 250, h: el.offsetHeight || defaultH };
+  }
+
+  function renderArrows() {
+    const arrowsLayer = document.getElementById('arrows-layer');
+    arrowsLayer.innerHTML = '';
+
+    nodes.forEach(node => {
+      if (node.type !== 'func') return;
+      const funcRect = getNodeRect(node, 220);
+      if (!funcRect) return;
+
+      node.inputs.forEach((inpId, idx) => {
+        if (!inpId) return;
+        const srcNode = nodes.find(n => n.id === inpId);
+        const srcRect = srcNode && getNodeRect(srcNode, srcNode.type === 'curve' ? 145 : 130);
+        if (!srcRect) return;
+
+        const isCurve = srcNode.type === 'curve';
+        drawBezierArrow(
+          arrowsLayer,
+          srcRect.x + srcRect.w,
+          srcRect.y + srcRect.h * 0.5,
+          funcRect.x,
+          funcRect.y + Math.min(68 + idx * 28, funcRect.h - 20),
+          isCurve ? '#a855f7' : '#3b82f6',
+          isCurve ? 'url(#arrow-curve)' : 'url(#arrow-input)',
+          isCurve ? `in${idx + 1}(x)` : `in${idx + 1}`
+        );
+      });
+
+      if (node.outputId) {
+        const outNode = nodes.find(n => n.id === node.outputId);
+        const outRect = outNode && getNodeRect(outNode);
+        if (outRect) {
+          const modeLabel = node.outputMode === 'add' ? '+=' : '=';
+          drawBezierArrow(
+            arrowsLayer,
+            funcRect.x + funcRect.w,
+            funcRect.y + funcRect.h - 28,
+            outRect.x,
+            outRect.y + outRect.h * 0.65,
+            '#10b981',
+            'url(#arrow-output)',
+            `out (${modeLabel})`
+          );
+        }
+      }
+    });
+  }
+
+  function drawBezierArrow(container, x1, y1, x2, y2, color, markerEnd, labelText) {
+    const cpOffset = Math.max(50, Math.abs(x2 - x1) * 0.5);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M ${x1} ${y1} C ${x1 + cpOffset} ${y1}, ${x2 - cpOffset} ${y2}, ${x2} ${y2}`);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', '2.5');
+    path.setAttribute('marker-end', markerEnd);
+    path.setAttribute('opacity', '0.88');
+    container.appendChild(path);
+
+    if (labelText) {
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', (x1 + x2) / 2);
+      text.setAttribute('y', (y1 + y2) / 2 - 6);
+      text.setAttribute('fill', color);
+      text.setAttribute('font-size', '11');
+      text.setAttribute('font-weight', 'bold');
+      text.setAttribute('text-anchor', 'middle');
+      text.textContent = labelText;
+      container.appendChild(text);
+    }
+  }
+
+  // ==========================================
+  // Node Property Updates
+  // ==========================================
+  function updateNodeProp(id, prop, value) {
+    const node = nodes.find(n => n.id === id);
+    if (!node) return;
+    node[prop] = value;
+
+    if (prop === 'name') {
+      renderAll();
+      if (node.type === 'param') updateChart();
+      if (node.type === 'curve' && !isMobileView() && selectedNodeId === node.id) {
+        refreshCurveEditors(node.id);
+      }
+    } else if (prop === 'outputId' || prop === 'outputMode' || prop === 'frequency') {
+      if (prop === 'frequency' && !node.intervalDays) node.intervalDays = 7;
+      renderAll();
+    } else {
+      renderArrows();
+    }
+  }
+
+  function updateParamInitial(id, rawVal, shouldRebuild = false) {
+    const node = nodes.find(n => n.id === id);
+    if (!node || rawVal === '' || rawVal === '-') return;
+    const val = parseFloat(rawVal);
+    if (Number.isNaN(val)) return;
+
+    node.initialValue = val;
+    if (stepCount === 0) {
+      node.currentValue = val;
+      node.history = [val];
+      const disp = document.getElementById(`val_${node.id}`);
+      if (disp) disp.textContent = formatNumber(val);
+      updateChart();
+    }
+    const mobileCur = document.getElementById(`mobileCurVal_${node.id}`);
+    if (mobileCur) mobileCur.textContent = formatNumber(node.currentValue);
+
+    if (shouldRebuild) {
+      renderNodes();
+      renderMobileInspector();
+    }
+  }
+
+  function addFuncInput(funcId) {
+    const node = nodes.find(n => n.id === funcId);
+    if (!node) return;
+    const firstInput = getInputResourceNodes()[0];
+    node.inputs.push(firstInput ? firstInput.id : '');
+    renderAll();
+  }
+
+  function removeFuncInput(funcId, index) {
+    const node = nodes.find(n => n.id === funcId);
+    if (!node) return;
+    node.inputs.splice(index, 1);
+    renderAll();
+  }
+
+  function updateFuncInput(funcId, index, targetId) {
+    const node = nodes.find(n => n.id === funcId);
+    if (!node) return;
+    node.inputs[index] = targetId;
+    renderAll();
+  }
+
+  function updateFuncOutput(funcId, paramId) {
+    const node = nodes.find(n => n.id === funcId);
+    if (!node) return;
+    node.outputId = paramId;
+    renderAll();
+  }
+
+  // ==========================================
+  // Simulation Engine
+  // ==========================================
+  function toggleSimulation() {
+    isRunning ? pauseSimulation() : startSimulation();
+  }
+
+  function updatePlayPauseButtons(running) {
+    ['btnPlayPause', 'btnPlayPauseMobile'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.textContent = running ? '⏸ 一時停止' : '▶ 実行';
+      btn.className = running ? 'danger' : 'warning';
+    });
+  }
+
+  function startSimulation() {
+    if (isRunning) return;
+    isRunning = true;
+    updatePlayPauseButtons(true);
+    const speed = parseInt(document.getElementById('speedSelect').value, 10);
+    simTimer = setInterval(stepSimulation, speed);
+  }
+
+  function pauseSimulation() {
+    isRunning = false;
+    clearInterval(simTimer);
+    simTimer = null;
+    updatePlayPauseButtons(false);
+  }
+
+  function stepSimulation() {
+    const unit = document.getElementById('timeUnitSelect').value;
+    const daysToAdvance = unit === 'day' ? 1 : (unit === 'month' ? 30 : 365);
+
+    for (let d = 0; d < daysToAdvance; d++) {
+      elapsedDays++;
+      executeFunctionsForDay(elapsedDays);
+    }
+
+    stepCount++;
+    updateStatusDisplay();
+
+    nodes.forEach(node => {
+      if (node.type === 'param') {
+        node.history.push(node.currentValue);
+        const disp = document.getElementById(`val_${node.id}`);
+        if (disp) disp.textContent = formatNumber(node.currentValue);
+      }
+    });
+
+    if (selectedNodeId) {
+      const sel = nodes.find(n => n.id === selectedNodeId);
+      if (sel?.type === 'param') renderMobileInspector();
+    }
+
+    chartLabels.push(formatElapsedLabel(elapsedDays, unit));
+    updateChart();
+  }
+
+  function executeFunctionsForDay(currentDay) {
+    const snapshot = {};
+    getParamNodes().forEach(n => { snapshot[n.id] = n.currentValue; });
+
+    const curveByName = {};
+    getCurveNodes().forEach(c => { curveByName[c.name] = c; });
+
+    // Helper callable in formula: curve('カーブ名', x)
+    const curveHelper = (nameOrId, x) => {
+      const cNode = curveByName[nameOrId] || nodes.find(n => n.type === 'curve' && n.id === nameOrId);
+      if (!cNode) return Number(x) || 0;
+      return evaluateCurveNode(cNode, Number(x) || 0);
+    };
+
+    const paramById = {};
+    getParamNodes().forEach(n => { paramById[n.id] = n; });
+
+    const orderedFuncs = getOrderedFuncNodes();
+    orderedFuncs.forEach(node => {
+      if (!node.outputId || !paramById[node.outputId]) return;
+
+      const customInterval = Math.max(1, parseInt(node.intervalDays, 10) || 1);
+      const shouldTrigger =
+        node.frequency === 'day' ||
+        (node.frequency === 'custom' && currentDay % customInterval === 0) ||
+        (node.frequency === 'month' && currentDay % 30 === 0) ||
+        (node.frequency === 'year' && currentDay % 365 === 0);
+
+      if (!shouldTrigger) return;
+
+      const argNames = [];
+      const argValues = [];
+
+      node.inputs.forEach((inpId, idx) => {
+        argNames.push(`in${idx + 1}`);
+        const targetNode = nodes.find(n => n.id === inpId);
+        if (targetNode?.type === 'curve') {
+          argValues.push((x) => evaluateCurveNode(targetNode, Number(x) || 0));
+        } else {
+          const liveVal = inpId && paramById[inpId] !== undefined ? paramById[inpId].currentValue : 0;
+          argValues.push(liveVal);
+        }
+      });
+
+      const targetParam = paramById[node.outputId];
+      argNames.push('out', 'step', 'day', 'curve');
+      argValues.push(targetParam.currentValue, stepCount + 1, currentDay, curveHelper);
+
+      try {
+        const fn = new Function(...argNames, `"use strict"; return (${node.formula});`);
+        const result = Number(fn(...argValues));
+        if (Number.isFinite(result)) {
+          if (node.outputMode === 'add') targetParam.currentValue += result;
+          else targetParam.currentValue = result;
+        }
+      } catch (_) {
+        // Ignore live syntax error
+      }
+    });
+  }
+
+  function resetSimulation() {
+    pauseSimulation();
+    stepCount = 0;
+    elapsedDays = 0;
+    chartLabels = ['0'];
+
+    nodes.forEach(node => {
+      if (node.type === 'param') {
+        node.currentValue = node.initialValue;
+        node.history = [node.initialValue];
+      }
+    });
+
+    updateStatusDisplay();
+    renderNodes();
+    renderMobileInspector();
+    updateChart();
+  }
+
+  function clearHistoryOnly() {
+    chartLabels = [formatElapsedLabel(elapsedDays, document.getElementById('timeUnitSelect').value)];
+    getParamNodes().forEach(node => { node.history = [node.currentValue]; });
+    updateChart();
+  }
+
+  function updateStatusDisplay() {
+    document.getElementById('stepCountDisplay').textContent = stepCount;
+    const years = Math.floor(elapsedDays / 365);
+    const months = Math.floor((elapsedDays % 365) / 30);
+    const days = elapsedDays % 30;
+
+    let text = `${elapsedDays} 日`;
+    if (elapsedDays >= 30 && !isMobileView()) {
+      text += ` (${years > 0 ? years + '年' : ''}${months}ヶ月${days}日)`;
+    }
+    document.getElementById('elapsedDisplay').textContent = text;
+  }
+
+  // ==========================================
+  // Chart & Clear All
+  // ==========================================
+  function buildChartDatasets() {
+    return getParamNodes().map(p => ({
+      label: p.name,
+      data: p.history,
+      borderColor: p.color,
+      backgroundColor: p.color + '22',
+      borderWidth: 2,
+      pointRadius: p.history.length > 40 ? 0 : 2.5,
+      tension: 0.15
+    }));
+  }
+
+  function updateChart() {
+    const datasets = buildChartDatasets();
+    if (chart) {
+      chart.data.labels = chartLabels;
+      chart.data.datasets = datasets;
+      chart.update();
+    }
+    if (modalChart) {
+      modalChart.data.labels = chartLabels;
+      modalChart.data.datasets = datasets.map(ds => ({
+        ...ds,
+        pointRadius: ds.data.length > 80 ? 0 : 3
+      }));
+      modalChart.update();
+    }
+    const badge = document.getElementById('modalElapsedBadge');
+    if (badge) badge.textContent = `${elapsedDays} 日 (Step ${stepCount})`;
+  }
+
+  function openChartModal() {
+    const overlay = document.getElementById('chartModalOverlay');
+    if (!overlay) return;
+    overlay.classList.add('open');
+    if (!modalChart) {
+      const ctx = document.getElementById('economyChartModal').getContext('2d');
+      modalChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: chartLabels, datasets: [] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#f1f5f9', font: { size: 12 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8', maxTicksLimit: 16 }, grid: { color: '#262f40' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: '#262f40' } }
+          }
+        }
+      });
+    }
+    updateChart();
+    modalChart.resize();
+  }
+
+  function closeChartModal() {
+    document.getElementById('chartModalOverlay')?.classList.remove('open');
+  }
+
+  function clearAllNodes() {
+    if (nodes.length > 0 && !confirm('配置されているすべてのノードと矢印を消去して白紙に戻しますか？')) return;
+    pauseSimulation();
+    nodes = [];
+    nextNodeId = 1;
+    selectedNodeId = null;
+    resetSelectionHistory(null);
+    stepCount = 0;
+    elapsedDays = 0;
+    chartLabels = ['0'];
+    closeDesktopCurveDrawer();
+
+    renderAll();
+    updateStatusDisplay();
+    updateChart();
+  }
+
+  // ==========================================
+  // Curve Definition Node (Hermite + Freehand)
+  // ==========================================
+  function createDefaultHermitePoints(preset = 'smooth_s') {
+    const presets = {
+      linear: [
+        { t: 0, v: 0, inDx: -0.25, inDy: -0.25, outDx: 0.25, outDy: 0.25, handleMode: 'linear', stepHold: 0.5 },
+        { t: 1, v: 1, inDx: -0.25, inDy: -0.25, outDx: 0.25, outDy: 0.25, handleMode: 'linear', stepHold: 0.5 }
+      ],
+      step: [
+        { t: 0, v: 0, inDx: -0.2, inDy: 0, outDx: 0.2, outDy: 0, handleMode: 'step' },
+        { t: 0.35, v: 0.4, inDx: -0.2, inDy: 0, outDx: 0.2, outDy: 0, handleMode: 'step' },
+        { t: 0.7, v: 0.8, inDx: -0.2, inDy: 0, outDx: 0.2, outDy: 0, handleMode: 'step' },
+        { t: 1, v: 1, inDx: -0.2, inDy: 0, outDx: 0.2, outDy: 0, handleMode: 'step' }
+      ],
+      hump: [
+        { t: 0, v: 0.1, inDx: -0.2, inDy: -0.35, outDx: 0.2, outDy: 0.35, handleMode: 'aligned', stepHold: 0.5 },
+        { t: 0.5, v: 1.0, inDx: -0.2, inDy: 0, outDx: 0.2, outDy: 0, handleMode: 'aligned', stepHold: 0.5 },
+        { t: 1, v: 0.15, inDx: -0.2, inDy: 0.3, outDx: 0.2, outDy: -0.3, handleMode: 'aligned', stepHold: 0.5 }
+      ],
+      smooth_s: [
+        { t: 0, v: 0, inDx: -0.25, inDy: 0, outDx: 0.25, outDy: 0, handleMode: 'aligned', stepHold: 0.5 },
+        { t: 0.5, v: 0.5, inDx: -0.2, inDy: -0.2, outDx: 0.2, outDy: 0.2, handleMode: 'aligned', stepHold: 0.5 },
+        { t: 1, v: 1, inDx: -0.25, inDy: 0, outDx: 0.25, outDy: 0, handleMode: 'aligned', stepHold: 0.5 }
+      ]
+    };
+    return (presets[preset] || presets.smooth_s).map(p => ({ ...p }));
+  }
+
+  function addCurveNode(customData = null) {
+    const id = customData?.id || `curve_${nextNodeId++}`;
+    const index = nodes.filter(n => n.type === 'curve').length;
+
+    const node = {
+      id,
+      type: 'curve',
+      name: customData?.name || `カーブ定義 ${index + 1}`,
+      x: customData?.x ?? (60 + (index % 2) * 260),
+      y: customData?.y ?? (420 + index * 190),
+      inMin: customData?.inMin ?? 0,
+      inMax: customData?.inMax ?? 100,
+      outMin: customData?.outMin ?? 0,
+      outMax: customData?.outMax ?? 1,
+      editMode: customData?.editMode || 'hermite',
+      snapStep: customData?.snapStep ?? 0,
+      points: customData?.points ? JSON.parse(JSON.stringify(customData.points)) : createDefaultHermitePoints(customData?.preset || 'smooth_s'),
+      selectedPointIdx: 0,
+      freehandSamples: customData?.freehandSamples || null
+    };
+
+    nodes.push(node);
+    renderAll();
+    if (!customData) {
+      selectNode(node.id, true);
+      if (!isMobileView()) openDesktopCurveDrawer(node.id);
+    }
+    return node;
+  }
+
+  function evalNormalizedCurve(node, normX) {
+    const x = clamp(normX, 0, 1);
+
+    if (node.editMode === 'freehand' && Array.isArray(node.freehandSamples) && node.freehandSamples.length > 1) {
+      const len = node.freehandSamples.length;
+      const pos = x * (len - 1);
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(len - 1, i0 + 1);
+      const frac = pos - i0;
+      return node.freehandSamples[i0] * (1 - frac) + node.freehandSamples[i1] * frac;
+    }
+
+    const pts = getSortedCurvePoints(node);
+    if (pts.length === 0) return x;
+    if (x <= pts[0].t) return pts[0].v;
+    if (x >= pts[pts.length - 1].t) return pts[pts.length - 1].v;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i];
+      const p1 = pts[i + 1];
+      if (x >= p0.t && x <= p1.t) {
+        const spanT = Math.max(1e-6, p1.t - p0.t);
+        const u = (x - p0.t) / spanT;
+
+        if (p0.handleMode === 'step') return u < 1.0 ? p0.v : p1.v;
+        if (p0.handleMode === 'linear') return p0.v + (p1.v - p0.v) * u;
+
+        const outDx = Math.max(0.06, Math.abs(p0.outDx ?? spanT * 0.33));
+        const outDy = p0.outDy ?? 0;
+        const m0 = (outDy / outDx) * spanT * (0.7 + Math.min(1.0, Math.hypot(outDx, outDy)) * 2.4);
+
+        const inDxAbs = Math.max(0.06, Math.abs(p1.inDx ?? -spanT * 0.33));
+        const inDy = p1.inDy ?? 0;
+        const m1 = (-inDy / inDxAbs) * spanT * (0.7 + Math.min(1.0, Math.hypot(inDxAbs, inDy)) * 2.4);
+
+        const u2 = u * u, u3 = u2 * u;
+        return (2 * u3 - 3 * u2 + 1) * p0.v + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1.v + (u3 - u2) * m1;
+      }
+    }
+    return pts[pts.length - 1].v;
+  }
+
+  function evaluateCurveNode(node, inputVal) {
+    const inSpan = node.inMax - node.inMin;
+    const normX = Math.abs(inSpan) < 1e-9 ? 0 : (inputVal - node.inMin) / inSpan;
+    const outVal = node.outMin + evalNormalizedCurve(node, normX) * (node.outMax - node.outMin);
+    return Number.isFinite(outVal) ? outVal : node.outMin;
+  }
+
+  function convertHermiteToFreehand(nodeId) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    const N = 256;
+    node.freehandSamples = Array.from({ length: N + 1 }, (_, i) => clamp(evalNormalizedCurve(node, i / N), 0, 1));
+    node.editMode = 'freehand';
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function convertFreehandToHermite(nodeId) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    node.points = [0, 0.25, 0.5, 0.75, 1].map(t => ({
+      t,
+      v: clamp(evalNormalizedCurve(node, t), 0, 1),
+      inDx: -0.12,
+      inDy: 0,
+      outDx: 0.12,
+      outDy: 0,
+      handleMode: 'aligned',
+      stepHold: 0.5
+    }));
+    node.selectedPointIdx = 0;
+    node.editMode = 'hermite';
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function applyCurvePreset(nodeId, presetName) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    node.editMode = 'hermite';
+    node.freehandSamples = null;
+    node.points = createDefaultHermitePoints(presetName);
+    node.selectedPointIdx = 0;
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function setSelectedPointHandleMode(nodeId, mode) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    const sorted = getSortedCurvePoints(node);
+    const pt = sorted[node.selectedPointIdx] || sorted[0];
+    if (!pt) return;
+
+    pt.handleMode = mode;
+    if (mode === 'aligned') {
+      const outDx = Math.max(0.05, Math.abs(pt.outDx ?? 0.2));
+      const outDy = pt.outDy ?? 0;
+      pt.outDx = outDx;
+      pt.inDx = -outDx;
+      pt.inDy = -outDy;
+    } else if (mode === 'linear') {
+      Object.assign(pt, { inDx: -0.2, inDy: -0.2, outDx: 0.2, outDy: 0.2 });
+    } else if (mode === 'step') {
+      Object.assign(pt, { inDx: -0.2, inDy: 0, outDx: 0.2, outDy: 0 });
+      if (pt.stepHold === undefined) pt.stepHold = 0.5;
+    } else if (mode === 'split') {
+      pt.inDx ??= -0.2;
+      pt.inDy ??= 0;
+      pt.outDx ??= 0.2;
+      pt.outDy ??= 0;
+    }
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function addCurveKeypoint(nodeId) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    const sorted = getSortedCurvePoints(node);
+    const selIdx = clamp(node.selectedPointIdx || 0, 0, sorted.length - 1);
+
+    let bestT = 0.5;
+    let inheritMode = 'aligned';
+
+    if (sorted.length >= 2) {
+      const refIdx = selIdx < sorted.length - 1 ? selIdx : selIdx - 1;
+      bestT = (sorted[refIdx].t + sorted[refIdx + 1].t) / 2;
+      inheritMode = sorted[refIdx].handleMode || 'aligned';
+    }
+
+    const newPt = {
+      t: Number(bestT.toFixed(3)),
+      v: Number(clamp(evalNormalizedCurve(node, bestT), 0, 1).toFixed(3)),
+      inDx: -0.15,
+      inDy: 0,
+      outDx: 0.15,
+      outDy: 0,
+      handleMode: inheritMode
+    };
+    node.points.push(newPt);
+    node.points.sort((a, b) => a.t - b.t);
+    node.selectedPointIdx = node.points.indexOf(newPt);
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function deleteCurveKeypoint(nodeId) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node || node.points.length <= 2) return;
+    const sorted = getSortedCurvePoints(node);
+    const selIdx = node.selectedPointIdx;
+    if (selIdx <= 0 || selIdx >= sorted.length - 1) return;
+    const target = sorted[selIdx];
+    node.points = node.points.filter(p => p !== target);
+    node.selectedPointIdx = clamp(selIdx - 1, 0, node.points.length - 1);
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function drawMiniCurvePreviews() {
+    nodes.forEach(node => {
+      if (node.type !== 'curve') return;
+      const canvas = document.getElementById(`miniCurve_${node.id}`);
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width = 220;
+      const h = canvas.height = 76;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      for (let g = 1; g < 4; g++) {
+        ctx.beginPath(); ctx.moveTo((w / 4) * g, 0); ctx.lineTo((w / 4) * g, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, (h / 4) * g); ctx.lineTo(w, (h / 4) * g); ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let px = 0; px <= w; px++) {
+        const py = h - 6 - evalNormalizedCurve(node, px / w) * (h - 12);
+        px === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    });
+  }
+
+  function buildCurveEditorHTML(node) {
+    const sortedPts = getSortedCurvePoints(node);
+    const activeIdx = clamp(node.selectedPointIdx || 0, 0, sortedPts.length - 1);
+    const activePt = sortedPts[activeIdx] || sortedPts[0];
+    const activeMode = activePt?.handleMode || 'aligned';
+    const isStartPt = activeIdx === 0;
+    const isEndPt = activeIdx === sortedPts.length - 1;
+    const snapVal = node.snapStep ?? 0;
+
+    return `
+      <div class="curve-editor-box">
+        <div class="mobile-row">
+          <span>カーブ名:</span>
+          <input type="text" value="${escapeHtml(node.name)}" onchange="updateNodeProp('${node.id}', 'name', this.value)">
+        </div>
+
+        <div class="curve-range-grid">
+          <div class="curve-range-item"><span>入力 Min (X=0)</span><input type="number" step="any" value="${node.inMin}" onchange="updateCurveRange('${node.id}', 'inMin', this.value)"></div>
+          <div class="curve-range-item"><span>入力 Max (X=1)</span><input type="number" step="any" value="${node.inMax}" onchange="updateCurveRange('${node.id}', 'inMax', this.value)"></div>
+          <div class="curve-range-item"><span>出力 Min (Y=0)</span><input type="number" step="any" value="${node.outMin}" onchange="updateCurveRange('${node.id}', 'outMin', this.value)"></div>
+          <div class="curve-range-item"><span>出力 Max (Y=1)</span><input type="number" step="any" value="${node.outMax}" onchange="updateCurveRange('${node.id}', 'outMax', this.value)"></div>
+        </div>
+
+        <div class="curve-btn-row">
+          <button class="btn-mini ${node.editMode === 'hermite' ? 'primary' : ''}" onclick="setCurveEditMode('${node.id}', 'hermite')">〰️ エルミート編集</button>
+          <button class="btn-mini ${node.editMode === 'freehand' ? 'primary' : ''}" onclick="setCurveEditMode('${node.id}', 'freehand')">✍️ 手書き描画</button>
+          ${node.editMode === 'hermite'
+            ? `<button class="btn-mini" onclick="convertHermiteToFreehand('${node.id}')">手書き化</button>`
+            : `<button class="btn-mini" onclick="convertFreehandToHermite('${node.id}')">エルミート化</button>`
+          }
+        </div>
+
+        <div class="curve-btn-row">
+          <button class="btn-mini ${activeMode === 'aligned' ? 'warning' : ''}" onclick="setSelectedPointHandleMode('${node.id}', 'aligned')">連動ハンドル</button>
+          <button class="btn-mini ${activeMode === 'split' ? 'warning' : ''}" onclick="setSelectedPointHandleMode('${node.id}', 'split')">分離ハンドル</button>
+          <button class="btn-mini ${activeMode === 'linear' ? 'warning' : ''}" onclick="setSelectedPointHandleMode('${node.id}', 'linear')">直線化</button>
+          <button class="btn-mini ${activeMode === 'step' ? 'warning' : ''}" onclick="setSelectedPointHandleMode('${node.id}', 'step')">階段状</button>
+          <button class="btn-mini" onclick="addCurveKeypoint('${node.id}')">＋ 制御点</button>
+          <button class="btn-mini danger" onclick="deleteCurveKeypoint('${node.id}')">− 制御点</button>
+        </div>
+
+        <div class="curve-range-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+          <div class="curve-range-item">
+            <span>選択点 X (0〜1)</span>
+            <input type="number" step="0.01" min="${isStartPt ? 0 : 0.01}" max="${isEndPt ? 1 : 0.99}"
+              value="${activePt ? activePt.t : 0}"
+              ${(isStartPt || isEndPt || node.editMode === 'freehand') ? 'disabled' : ''}
+              onchange="updateSelectedPointCoord('${node.id}', 't', this.value)">
+          </div>
+          <div class="curve-range-item">
+            <span>選択点 Y (0〜1)</span>
+            <input type="number" step="0.01" min="0" max="1"
+              value="${activePt ? activePt.v : 0}"
+              ${node.editMode === 'freehand' ? 'disabled' : ''}
+              onchange="updateSelectedPointCoord('${node.id}', 'v', this.value)">
+          </div>
+          <div class="curve-range-item">
+            <span>ドラッグ吸着</span>
+            <select onchange="updateCurveSnapStep('${node.id}', this.value)" style="padding:4px 6px; font-size:0.78rem;">
+              <option value="0" ${snapVal === 0 ? 'selected' : ''}>吸着なし (自由)</option>
+              <option value="0.05" ${snapVal === 0.05 ? 'selected' : ''}>0.05 刻み</option>
+              <option value="0.1" ${snapVal === 0.1 ? 'selected' : ''}>0.10 刻み</option>
+              <option value="0.25" ${snapVal === 0.25 ? 'selected' : ''}>0.25 刻み</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="curve-btn-row">
+          <button class="btn-mini" onclick="applyCurvePreset('${node.id}', 'smooth_s')">S字</button>
+          <button class="btn-mini" onclick="applyCurvePreset('${node.id}', 'linear')">斜線</button>
+          <button class="btn-mini" onclick="applyCurvePreset('${node.id}', 'step')">階段</button>
+          <button class="btn-mini" onclick="applyCurvePreset('${node.id}', 'hump')">山なり</button>
+        </div>
+
+        <div class="curve-canvas-wrap">
+          <canvas class="curve-editor-canvas" data-curve-node-id="${node.id}"></canvas>
+        </div>
+
+        <div style="font-size:0.7rem; color:var(--text-muted); line-height:1.35;">
+          💡 コネクションノードのインプットにこのカーブをつなぐと、計算式内で <code>inN(x)</code> として変換関数に使えます。
+        </div>
+      </div>
+    `;
+  }
+
+  function updateCurveRange(nodeId, key, rawVal) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    const num = parseFloat(rawVal);
+    if (!Number.isFinite(num)) return;
+    node[key] = num;
+    renderNodes();
+    refreshCurveEditors(node.id);
+  }
+
+  function setCurveEditMode(nodeId, mode) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    if (mode === 'freehand' && !node.freehandSamples) {
+      convertHermiteToFreehand(nodeId);
+      return;
+    }
+    node.editMode = mode;
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function openDesktopCurveDrawer(nodeId) {
+    const drawer = document.getElementById('desktopCurveDrawer');
+    if (!drawer) return;
+    selectedNodeId = nodeId;
+    drawer.classList.add('open');
+    refreshCurveEditors(nodeId);
+  }
+
+  function closeDesktopCurveDrawer() {
+    document.getElementById('desktopCurveDrawer')?.classList.remove('open');
+  }
+
+  function updateCurveSnapStep(nodeId, rawVal) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node) return;
+    const step = parseFloat(rawVal);
+    node.snapStep = Number.isFinite(step) && step > 0 ? step : 0;
+    refreshCurveEditors(node.id);
+  }
+
+  function updateSelectedPointCoord(nodeId, axis, rawVal) {
+    const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+    if (!node || node.editMode === 'freehand') return;
+    const val = parseFloat(rawVal);
+    if (!Number.isFinite(val)) return;
+
+    const sorted = getSortedCurvePoints(node);
+    const idx = clamp(node.selectedPointIdx || 0, 0, sorted.length - 1);
+    const pt = sorted[idx];
+    if (!pt) return;
+
+    if (axis === 't') {
+      if (idx === 0 || idx === sorted.length - 1) return;
+      pt.t = Number(clamp(val, sorted[idx - 1].t + 0.01, sorted[idx + 1].t - 0.01).toFixed(3));
+    } else if (axis === 'v') {
+      pt.v = Number(clamp(val, 0, 1).toFixed(3));
+    }
+
+    renderAll();
+    refreshCurveEditors(node.id);
+  }
+
+  function refreshCurveEditors(targetNodeId = null) {
+    const id = targetNodeId || selectedNodeId;
+    const node = nodes.find(n => n.id === id && n.type === 'curve');
+
+    const drawerBody = document.getElementById('desktopCurveBody');
+    const drawerTitle = document.getElementById('desktopCurveTitle');
+
+    if (drawerBody && node && !isMobileView()) {
+      drawerTitle.textContent = `📈 ${node.name}（${node.editMode === 'freehand' ? '手書き' : 'エルミート'}）`;
+      drawerBody.innerHTML = buildCurveEditorHTML(node);
+    } else if (node && isMobileView() && selectedNodeId === node.id) {
+      renderMobileInspector();
+      return;
+    }
+
+    drawMiniCurvePreviews();
+    bindInteractiveCurveCanvases();
+  }
+
+  function bindInteractiveCurveCanvases() {
+    document.querySelectorAll('.curve-editor-canvas').forEach(canvas => {
+      const nodeId = canvas.getAttribute('data-curve-node-id');
+      const node = nodes.find(n => n.id === nodeId && n.type === 'curve');
+      if (!node) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(240, Math.floor(rect.width || 320));
+      const height = Math.max(150, Math.floor(rect.height || 190));
+      canvas.width = width;
+      canvas.height = height;
+
+      const pad = 18;
+      const plotW = width - pad * 2;
+      const plotH = height - pad * 2;
+
+      const toCanvasX = (t) => pad + t * plotW;
+      const toCanvasY = (v) => pad + (1 - v) * plotH;
+      const toNormT = (px) => clamp((px - pad) / plotW, 0, 1);
+      const toNormV = (py) => clamp(1 - (py - pad) / plotH, 0, 1);
+
+      const getHandleCoords = (pt, which) => {
+        const dx = which === 'in' ? (pt.inDx ?? -0.15) : (pt.outDx ?? 0.15);
+        const dy = which === 'in' ? (pt.inDy ?? 0) : (pt.outDy ?? 0);
+        return { x: toCanvasX(clamp(pt.t + dx, 0, 1)), y: toCanvasY(clamp(pt.v + dy, 0, 1)) };
+      };
+
+      const drawDiamond = (ctx, cx, cy, r, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy);
+        ctx.lineTo(cx, cy + r);
+        ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      function paint() {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, width, height);
+
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const gx = pad + (plotW / 4) * i;
+          const gy = pad + (plotH / 4) * i;
+          ctx.beginPath(); ctx.moveTo(gx, pad); ctx.lineTo(gx, pad + plotH); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(pad + plotW, gy); ctx.stroke();
+        }
+
+        ctx.strokeStyle = '#374151';
+        ctx.strokeRect(pad, pad, plotW, plotH);
+
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let px = 0; px <= plotW; px++) {
+          const cy = toCanvasY(evalNormalizedCurve(node, px / plotW));
+          px === 0 ? ctx.moveTo(pad + px, cy) : ctx.lineTo(pad + px, cy);
+        }
+        ctx.stroke();
+
+        if (node.editMode !== 'freehand') {
+          const sorted = getSortedCurvePoints(node);
+          sorted.forEach((pt, idx) => {
+            const px = toCanvasX(pt.t);
+            const py = toCanvasY(pt.v);
+            const isSel = idx === node.selectedPointIdx;
+
+            if (isSel && pt.handleMode !== 'step') {
+              if (idx > 0) {
+                const hIn = getHandleCoords(pt, 'in');
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(hIn.x, hIn.y); ctx.stroke();
+                drawDiamond(ctx, hIn.x, hIn.y, 5, '#38bdf8');
+              }
+              if (idx < sorted.length - 1) {
+                const hOut = getHandleCoords(pt, 'out');
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(hOut.x, hOut.y); ctx.stroke();
+                drawDiamond(ctx, hOut.x, hOut.y, 5, '#34d399');
+              }
+            }
+
+            ctx.fillStyle = isSel ? '#f59e0b' : '#f8fafc';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(px, py, isSel ? 7 : 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+        }
+      }
+
+      let dragTarget = null;
+      let lastFreehandIdx = null;
+
+      function hitTest(clientX, clientY) {
+        const r = canvas.getBoundingClientRect();
+        const x = clientX - r.left;
+        const y = clientY - r.top;
+
+        if (node.editMode === 'freehand') return { kind: 'freehand', x, y };
+
+        const sorted = getSortedCurvePoints(node);
+        const activeIdx = node.selectedPointIdx || 0;
+        const activePt = sorted[activeIdx] || sorted[0];
+
+        if (activePt && activePt.handleMode !== 'step') {
+          if (activeIdx > 0) {
+            const hIn = getHandleCoords(activePt, 'in');
+            if (Math.hypot(x - hIn.x, y - hIn.y) <= 14) return { kind: 'inHandle', pt: activePt };
+          }
+          if (activeIdx < sorted.length - 1) {
+            const hOut = getHandleCoords(activePt, 'out');
+            if (Math.hypot(x - hOut.x, y - hOut.y) <= 14) return { kind: 'outHandle', pt: activePt };
+          }
+        }
+
+        for (let i = 0; i < sorted.length; i++) {
+          const pt = sorted[i];
+          if (Math.hypot(x - toCanvasX(pt.t), y - toCanvasY(pt.v)) <= 16) {
+            node.selectedPointIdx = i;
+            return { kind: 'point', pt };
+          }
+        }
+        return { kind: 'none' };
+      }
+
+      function applyFreehandPoint(x, y) {
+        if (node.editMode !== 'freehand') return;
+        if (!Array.isArray(node.freehandSamples) || node.freehandSamples.length < 2) {
+          node.freehandSamples = Array.from({ length: 257 }, (_, i) => i / 256);
+        }
+        const v = toNormV(y);
+        const len = node.freehandSamples.length;
+        const idx = clamp(Math.round(toNormT(x) * (len - 1)), 0, len - 1);
+
+        if (lastFreehandIdx !== null && lastFreehandIdx !== idx) {
+          const start = Math.min(lastFreehandIdx, idx);
+          const end = Math.max(lastFreehandIdx, idx);
+          const startV = node.freehandSamples[lastFreehandIdx];
+          for (let k = start; k <= end; k++) {
+            const ratio = end === start ? 1 : (k - start) / (end - start);
+            const interpV = lastFreehandIdx < idx ? startV + (v - startV) * ratio : v + (startV - v) * ratio;
+            node.freehandSamples[k] = clamp(interpV, 0, 1);
+          }
+        } else {
+          node.freehandSamples[idx] = v;
+        }
+        lastFreehandIdx = idx;
+      }
+
+      function onDown(clientX, clientY) {
+        dragTarget = hitTest(clientX, clientY);
+        lastFreehandIdx = null;
+        if (dragTarget.kind === 'freehand') applyFreehandPoint(dragTarget.x, dragTarget.y);
+        paint();
+        drawMiniCurvePreviews();
+      }
+
+      function onMove(clientX, clientY) {
+        if (!dragTarget || dragTarget.kind === 'none') return;
+        const r = canvas.getBoundingClientRect();
+        const x = clientX - r.left;
+        const y = clientY - r.top;
+        const t = toNormT(x);
+        const v = toNormV(y);
+
+        if (dragTarget.kind === 'freehand') {
+          applyFreehandPoint(x, y);
+        } else if (dragTarget.kind === 'point') {
+          const sorted = getSortedCurvePoints(node);
+          const idx = sorted.indexOf(dragTarget.pt);
+          const snap = node.snapStep || 0;
+          const snappedT = snap > 0 ? Math.round(t / snap) * snap : t;
+          const snappedV = snap > 0 ? Math.round(v / snap) * snap : v;
+
+          if (idx === 0) dragTarget.pt.t = 0;
+          else if (idx === sorted.length - 1) dragTarget.pt.t = 1;
+          else dragTarget.pt.t = Number(clamp(snappedT, sorted[idx - 1].t + 0.01, sorted[idx + 1].t - 0.01).toFixed(3));
+
+          dragTarget.pt.v = Number(clamp(snappedV, 0, 1).toFixed(3));
+          node.selectedPointIdx = idx;
+        } else if (dragTarget.kind === 'inHandle' || dragTarget.kind === 'outHandle') {
+          const isIn = dragTarget.kind === 'inHandle';
+          const dx = isIn ? Math.min(-0.01, t - dragTarget.pt.t) : Math.max(0.01, t - dragTarget.pt.t);
+          const dy = v - dragTarget.pt.v;
+
+          if (isIn) {
+            dragTarget.pt.inDx = Number(dx.toFixed(3));
+            dragTarget.pt.inDy = Number(dy.toFixed(3));
+          } else {
+            dragTarget.pt.outDx = Number(dx.toFixed(3));
+            dragTarget.pt.outDy = Number(dy.toFixed(3));
+          }
+
+          const mode = dragTarget.pt.handleMode || 'aligned';
+          if (mode === 'aligned') {
+            const oppLen = Math.hypot(
+              isIn ? (dragTarget.pt.outDx ?? 0.2) : (dragTarget.pt.inDx ?? -0.2),
+              isIn ? (dragTarget.pt.outDy ?? 0) : (dragTarget.pt.inDy ?? 0)
+            ) || 0.2;
+            const curLen = Math.hypot(dx, dy) || 0.2;
+            const oppDx = Number(((-dx / curLen) * oppLen).toFixed(3));
+            const oppDy = Number(((-dy / curLen) * oppLen).toFixed(3));
+            if (isIn) { dragTarget.pt.outDx = oppDx; dragTarget.pt.outDy = oppDy; }
+            else { dragTarget.pt.inDx = oppDx; dragTarget.pt.inDy = oppDy; }
+          } else if (mode === 'linear') {
+            const slope = dx !== 0 ? dy / dx : 0;
+            if (isIn) { dragTarget.pt.outDx = 0.2; dragTarget.pt.outDy = Number((slope * 0.2).toFixed(3)); }
+            else { dragTarget.pt.inDx = -0.2; dragTarget.pt.inDy = Number((-slope * 0.2).toFixed(3)); }
+          }
+        }
+
+        paint();
+        drawMiniCurvePreviews();
+      }
+
+      function onUp() {
+        if (!dragTarget) return;
+        const prevKind = dragTarget.kind;
+        dragTarget = null;
+        lastFreehandIdx = null;
+        if (prevKind === 'point') renderMobileInspector();
+        refreshCurveEditors(node.id);
+      }
+
+      canvas.onpointerdown = (e) => { e.stopPropagation(); canvas.setPointerCapture?.(e.pointerId); onDown(e.clientX, e.clientY); };
+      canvas.onpointermove = (e) => { if (dragTarget) { e.stopPropagation(); onMove(e.clientX, e.clientY); } };
+      canvas.onpointerup = (e) => { e.stopPropagation(); onUp(); };
+      canvas.onpointercancel = onUp;
+
+      paint();
+    });
+  }
+
+  // ==========================================
+  // Connection Priority Order & Drag Reordering
+  // ==========================================
+  function getOrderedFuncNodes() {
+    return nodes.filter(n => n.type === 'func');
+  }
+
+  function reorderFuncNodes(draggedId, targetId, placeAfter = false) {
+    if (!draggedId || !targetId || draggedId === targetId) return;
+    const funcNodes = getOrderedFuncNodes();
+    const fromIdx = funcNodes.findIndex(n => n.id === draggedId);
+    const toIdx = funcNodes.findIndex(n => n.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const [moved] = funcNodes.splice(fromIdx, 1);
+    let insertIdx = funcNodes.findIndex(n => n.id === targetId);
+    if (insertIdx === -1) insertIdx = funcNodes.length;
+    if (placeAfter) insertIdx += 1;
+    funcNodes.splice(insertIdx, 0, moved);
+
+    // Rebuild nodes array preserving relative order of non-func nodes
+    const nonFuncQueue = nodes.filter(n => n.type !== 'func');
+    const funcQueue = [...funcNodes];
+    nodes = nodes.map(n => (n.type === 'func' ? funcQueue.shift() : nonFuncQueue.shift()));
+
+    renderPriorityLists();
+    renderArrows();
+  }
+
+  function renderPriorityLists() {
+    const containers = [
+      document.getElementById('priorityListDesktop'),
+      document.getElementById('priorityListMobile')
+    ].filter(Boolean);
+
+    const funcNodes = getOrderedFuncNodes();
+    const freqLabel = { day: '毎日', month: '毎月', year: '毎年' };
+
+    containers.forEach(container => {
+      if (funcNodes.length === 0) {
+        container.innerHTML = `<div style="font-size:0.74rem; color:var(--text-muted); text-align:center; padding:8px 0;">コネクションノードがありません</div>`;
+        return;
+      }
+
+      container.innerHTML = funcNodes.map((fn, idx) => {
+        const outNode = nodes.find(n => n.id === fn.outputId);
+        const modeSym = fn.outputMode === 'add' ? '+=' : '=';
+        const outText = outNode ? `${outNode.name} (${modeSym})` : '未出力';
+        const isSelected = fn.id === selectedNodeId;
+
+        return `
+          <div class="priority-item" data-func-id="${fn.id}" style="${isSelected ? 'border-color:#3b82f6;' : ''}" onclick="selectNode('${fn.id}', false)">
+            <span class="priority-grip" data-prio-grip="${fn.id}" title="ドラッグして優先度を変更">⋮⋮</span>
+            <span class="priority-rank">${idx + 1}</span>
+            <div class="priority-meta">
+              <span class="priority-name">${escapeHtml(fn.name)}</span>
+              <span class="priority-sub">→ ${escapeHtml(outText)} ｜ ${escapeHtml(fn.formula || '')}</span>
+            </div>
+            <span class="priority-badge">${fn.frequency === 'custom' ? `${fn.intervalDays || 7}日毎` : (freqLabel[fn.frequency] || fn.frequency)}</span>
+          </div>
+        `;
+      }).join('');
+
+      bindPriorityDragEvents(container);
+    });
+  }
+
+  function bindPriorityDragEvents(container) {
+    let activeDragId = null;
+    let currentHoverItem = null;
+    let currentPlaceAfter = false;
+
+    const clearHoverClasses = () => {
+      container.querySelectorAll('.priority-item').forEach(el => {
+        el.classList.remove('drag-over-top', 'drag-over-bottom');
+      });
+    };
+
+    const updateHoverTarget = (clientY) => {
+      clearHoverClasses();
+      currentHoverItem = null;
+      currentPlaceAfter = false;
+
+      const items = [...container.querySelectorAll('.priority-item')].filter(el => el.dataset.funcId !== activeDragId);
+      for (const item of items) {
+        const r = item.getBoundingClientRect();
+        if (clientY >= r.top && clientY <= r.bottom) {
+          currentHoverItem = item;
+          currentPlaceAfter = clientY > r.top + r.height / 2;
+          item.classList.add(currentPlaceAfter ? 'drag-over-bottom' : 'drag-over-top');
+          return;
+        }
+      }
+      if (items.length > 0) {
+        const firstR = items[0].getBoundingClientRect();
+        const lastR = items[items.length - 1].getBoundingClientRect();
+        if (clientY < firstR.top) {
+          currentHoverItem = items[0];
+          currentPlaceAfter = false;
+          items[0].classList.add('drag-over-top');
+        } else if (clientY > lastR.bottom) {
+          currentHoverItem = items[items.length - 1];
+          currentPlaceAfter = true;
+          items[items.length - 1].classList.add('drag-over-bottom');
+        }
+      }
+    };
+
+    const finishDrag = () => {
+      if (!activeDragId) return;
+      const draggedEl = container.querySelector(`.priority-item[data-func-id="${activeDragId}"]`);
+      draggedEl?.classList.remove('dragging-prio');
+      if (currentHoverItem) {
+        reorderFuncNodes(activeDragId, currentHoverItem.dataset.funcId, currentPlaceAfter);
+      }
+      clearHoverClasses();
+      activeDragId = null;
+      currentHoverItem = null;
+      currentPlaceAfter = false;
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerUp);
+    };
+
+    const onWindowPointerMove = (e) => {
+      if (!activeDragId) return;
+      e.preventDefault();
+      const cRect = container.getBoundingClientRect();
+      if (e.clientY < cRect.top + 18) container.scrollTop -= 8;
+      else if (e.clientY > cRect.bottom - 18) container.scrollTop += 8;
+      updateHoverTarget(e.clientY);
+    };
+
+    const onWindowPointerUp = () => finishDrag();
+
+    container.querySelectorAll('.priority-grip').forEach(grip => {
+      grip.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const funcId = grip.getAttribute('data-prio-grip');
+        const itemEl = grip.closest('.priority-item');
+        if (!funcId || !itemEl) return;
+
+        activeDragId = funcId;
+        itemEl.classList.add('dragging-prio');
+        selectNode(funcId, false);
+        updateHoverTarget(e.clientY);
+
+        window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+        window.addEventListener('pointerup', onWindowPointerUp);
+        window.addEventListener('pointercancel', onWindowPointerUp);
+      });
+    });
+  }
+
+  // ==========================================
+  // Sample Preset
+  // ==========================================
+  function loadSamplePreset() {
+    pauseSimulation();
+    nodes = [];
+    nextNodeId = 1;
+    stepCount = 0;
+    elapsedDays = 0;
+    chartLabels = ['0'];
+
+    const pPlayers = addParamNode({ name: 'アクティブプレイヤー数', x: 30, y: 30, initialValue: 1000, color: '#3b82f6' });
+    const pGold = addParamNode({ name: '市場総ゴールド量', x: 30, y: 210, initialValue: 50000, color: '#f59e0b' });
+    const pItems = addParamNode({ name: 'レアアイテム流通数', x: 30, y: 390, initialValue: 100, color: '#10b981' });
+
+    const cSaturation = addCurveNode({
+      name: '飽和効率カーブ',
+      x: 30, y: 570,
+      inMin: 0, inMax: 5000,
+      outMin: 0.2, outMax: 1.2,
+      preset: 'smooth_s'
+    });
+
+    addFuncNode({
+      name: '毎日: クエスト報酬発行',
+      x: 340, y: 30,
+      inputs: [pPlayers.id, cSaturation.id],
+      formula: 'in1 * 120 * in2(in1)',
+      outputId: pGold.id,
+      outputMode: 'add',
+      frequency: 'day'
+    });
+
+    addFuncNode({
+      name: '毎日: ショップ消費回収',
+      x: 340, y: 310,
+      inputs: [pPlayers.id, pGold.id],
+      formula: '-(in1 * 80 + in2 * 0.015)',
+      outputId: pGold.id,
+      outputMode: 'add',
+      frequency: 'day'
+    });
+
+    addFuncNode({
+      name: '毎月: 新規ユーザー流入',
+      x: 650, y: 150,
+      inputs: [pPlayers.id, pItems.id],
+      formula: 'Math.floor(in1 * 0.08 + in2 * 0.2)',
+      outputId: pPlayers.id,
+      outputMode: 'add',
+      frequency: 'month'
+    });
+
+    resetSelectionHistory(null);
+    selectNode(pPlayers.id, false);
+    renderAll();
+    updateStatusDisplay();
+    updateChart();
+  }
+
+  // ==========================================
+  // JSON Save & Load
+  // ==========================================
+  function exportEconomyJSON() {
+    const payload = {
+      format: 'EconomyNodeSimulator',
+      version: '8.23',
+      exportedAt: new Date().toISOString(),
+      settings: {
+        timeUnit: document.getElementById('timeUnitSelect')?.value || 'day',
+        speed: document.getElementById('speedSelect')?.value || '300',
+        canvasZoom
+      },
+      simulation: {
+        stepCount,
+        elapsedDays,
+        chartLabels: [...chartLabels]
+      },
+      nextNodeId,
+      nodes: JSON.parse(JSON.stringify(nodes))
+    };
+
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `economy_sim_${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function triggerImportEconomyJSON() {
+    const input = document.getElementById('jsonFileInput');
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  function handleImportEconomyJSON(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        if (!data || !Array.isArray(data.nodes)) {
+          throw new Error('nodes 配列が見つかりません。');
+        }
+
+        pauseSimulation();
+
+        // Sanitize & restore nodes
+        let maxNumericId = 0;
+        const restoredNodes = data.nodes.map((raw, idx) => {
+          const id = String(raw.id || `node_${idx + 1}`);
+          const numMatch = id.match(/_(\d+)$/);
+          if (numMatch) maxNumericId = Math.max(maxNumericId, parseInt(numMatch[1], 10));
+
+          if (raw.type === 'param') {
+            const initVal = Number.isFinite(Number(raw.initialValue)) ? Number(raw.initialValue) : 0;
+            const curVal = Number.isFinite(Number(raw.currentValue)) ? Number(raw.currentValue) : initVal;
+            const hist = Array.isArray(raw.history) && raw.history.length > 0
+              ? raw.history.map(v => Number(v) || 0)
+              : [curVal];
+            return {
+              id,
+              type: 'param',
+              name: String(raw.name || `パラメータ ${idx + 1}`),
+              x: Number(raw.x) || 40,
+              y: Number(raw.y) || 40,
+              initialValue: initVal,
+              currentValue: curVal,
+              color: raw.color || COLOR_PALETTE[idx % COLOR_PALETTE.length],
+              history: hist
+            };
+          } else if (raw.type === 'curve') {
+            return {
+              id,
+              type: 'curve',
+              name: String(raw.name || `カーブ定義 ${idx + 1}`),
+              x: Number(raw.x) || 40,
+              y: Number(raw.y) || 400,
+              inMin: Number.isFinite(Number(raw.inMin)) ? Number(raw.inMin) : 0,
+              inMax: Number.isFinite(Number(raw.inMax)) ? Number(raw.inMax) : 100,
+              outMin: Number.isFinite(Number(raw.outMin)) ? Number(raw.outMin) : 0,
+              outMax: Number.isFinite(Number(raw.outMax)) ? Number(raw.outMax) : 1,
+              editMode: raw.editMode === 'freehand' ? 'freehand' : 'hermite',
+              snapStep: Number.isFinite(Number(raw.snapStep)) ? Number(raw.snapStep) : 0,
+              points: Array.isArray(raw.points) && raw.points.length >= 2
+                ? JSON.parse(JSON.stringify(raw.points))
+                : createDefaultHermitePoints('smooth_s'),
+              selectedPointIdx: Number.isInteger(raw.selectedPointIdx) ? raw.selectedPointIdx : 0,
+              freehandSamples: Array.isArray(raw.freehandSamples) ? raw.freehandSamples.map(v => Number(v) || 0) : null
+            };
+          } else {
+            return {
+              id,
+              type: 'func',
+              name: String(raw.name || `関数コネクション ${idx + 1}`),
+              x: Number(raw.x) || 340,
+              y: Number(raw.y) || 100,
+              inputs: Array.isArray(raw.inputs) ? raw.inputs.map(String) : [],
+              formula: String(raw.formula ?? '0'),
+              outputId: raw.outputId ? String(raw.outputId) : '',
+              outputMode: raw.outputMode === 'set' ? 'set' : 'add',
+              frequency: ['day', 'custom', 'month', 'year'].includes(raw.frequency) ? raw.frequency : 'day',
+              intervalDays: Math.max(1, parseInt(raw.intervalDays, 10) || 7)
+            };
+          }
+        });
+
+        nodes = restoredNodes;
+        nextNodeId = Math.max(Number(data.nextNodeId) || 1, maxNumericId + 1);
+
+        // Restore simulation progress
+        const sim = data.simulation || {};
+        stepCount = Number.isInteger(sim.stepCount) && sim.stepCount >= 0 ? sim.stepCount : 0;
+        elapsedDays = Number.isInteger(sim.elapsedDays) && sim.elapsedDays >= 0 ? sim.elapsedDays : 0;
+        chartLabels = Array.isArray(sim.chartLabels) && sim.chartLabels.length > 0
+          ? sim.chartLabels.map(String)
+          : ['0'];
+
+        // Restore UI settings
+        if (data.settings) {
+          if (data.settings.timeUnit) syncTimeUnit(data.settings.timeUnit);
+          if (data.settings.speed) syncSpeed(String(data.settings.speed));
+          if (Number.isFinite(Number(data.settings.canvasZoom))) {
+            canvasZoom = clamp(Number(data.settings.canvasZoom), 0.35, 2.0);
+            applyZoom();
+          }
+        }
+
+        closeDesktopCurveDrawer();
+        selectedNodeId = nodes[0]?.id || null;
+        resetSelectionHistory(selectedNodeId);
+        renderAll();
+        updateStatusDisplay();
+        updateChart();
+      } catch (err) {
+        alert(`JSONの読み込みに失敗しました: ${err.message}`);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  // ==========================================
+  // Helpers
+  // ==========================================
+  function formatNumber(num) {
+    return Number.isInteger(num)
+      ? num.toLocaleString()
+      : num.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  function formatElapsedLabel(days, unit) {
+    if (unit === 'year') return `${Math.round(days / 365)}年`;
+    if (unit === 'month') return `${Math.round(days / 30)}ヶ月`;
+    return `${days}日`;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+</script>
+
+<div class="chart-modal-overlay" id="chartModalOverlay" onclick="if(event.target===this) closeChartModal()">
+  <div class="chart-modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <strong style="font-size:0.95rem;">📈 パラメータ推移グラフ（拡大表示）</strong>
+        <span id="modalElapsedBadge" style="font-size:0.78rem; color:#34d399; background:#131720; padding:2px 8px; border-radius:4px; border:1px solid var(--border-color);">0 日</span>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button onclick="exportEconomyJSON()" class="btn-mini primary">💾 JSON保存</button>
+        <button onclick="clearHistoryOnly()" class="btn-mini">履歴クリア</button>
+        <button onclick="closeChartModal()" class="btn-mini danger">✕ 閉じる</button>
+      </div>
+    </div>
+    <div class="chart-modal-canvas-box">
+      <canvas id="economyChartModal"></canvas>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

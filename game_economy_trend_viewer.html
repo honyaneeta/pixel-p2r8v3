@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Economy Sim 推移グラフビューア</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --bg-dark: #12151c;
+    --bg-panel: #1b202b;
+    --bg-card: #242b38;
+    --border-color: #323b4d;
+    --accent-blue: #3b82f6;
+    --accent-emerald: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-rose: #f43f5e;
+    --accent-purple: #a855f7;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  body {
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background-color: var(--bg-panel);
+    border-bottom: 1px solid var(--border-color);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 1.02rem;
+  }
+
+  .brand .badge {
+    background: var(--accent-emerald);
+    color: #06281e;
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    background-color: #2c3545;
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  button:hover { background-color: #384357; }
+  button.primary { background-color: var(--accent-blue); border-color: var(--accent-blue); color: #fff; font-weight: 600; }
+  button.primary:hover { background-color: #2563eb; }
+  button.emerald { background-color: var(--accent-emerald); border-color: var(--accent-emerald); color: #06281e; font-weight: 700; }
+  button.emerald:hover { background-color: #059669; color: #fff; }
+  button.danger { background: transparent; border-color: var(--accent-rose); color: var(--accent-rose); }
+  button.danger:hover { background: rgba(244, 63, 94, 0.15); }
+  button.active-toggle { background: rgba(59, 130, 246, 0.25); border-color: var(--accent-blue); color: #93c5fd; }
+
+  select, input[type="number"], input[type="range"] {
+    background: #131720;
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.82rem;
+    outline: none;
+  }
+
+  main {
+    flex: 1;
+    max-width: 1380px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Dropzone */
+  .dropzone {
+    background: var(--bg-panel);
+    border: 2px dashed #3b475e;
+    border-radius: 12px;
+    padding: 28px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent-blue);
+    background: rgba(59, 130, 246, 0.08);
+  }
+  .dropzone.compact {
+    padding: 12px 16px;
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+
+  /* Meta & Summary Bar */
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+  }
+
+  .meta-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .meta-label {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+  .meta-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+  }
+  .meta-value.emerald { color: var(--accent-emerald); }
+
+  /* Workspace Grid */
+  .viewer-layout {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .chart-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .chart-box {
+    position: relative;
+    width: 100%;
+    height: 460px;
+  }
+
+  /* Step Scrubber & Range */
+  .range-box {
+    background: #141821;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .range-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+  }
+
+  .range-sliders {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .slider-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+
+  /* Series Selector List */
+  .series-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 520px;
+    overflow-y: auto;
+  }
+
+  .series-card {
+    background: #161b24;
+    border: 1px solid #2b3446;
+    border-radius: 8px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    cursor: pointer;
+    transition: border-color 0.15s, opacity 0.15s;
+  }
+  .series-card.muted {
+    opacity: 0.45;
+  }
+  .series-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .series-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .color-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .series-name {
+    font-size: 0.84rem;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .series-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    background: #10141c;
+    padding: 5px 7px;
+    border-radius: 5px;
+  }
+  .series-stats strong {
+    color: var(--text-main);
+    display: block;
+    font-size: 0.78rem;
+  }
+
+  /* Table Section */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    max-height: 340px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #262f40;
+    text-align: right;
+    white-space: nowrap;
+  }
+  th:first-child, td:first-child {
+    text-align: left;
+    position: sticky;
+    left: 0;
+    background: #171c26;
+    z-index: 2;
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: #1b2230;
+    color: var(--text-muted);
+    font-weight: 700;
+    z-index: 3;
+  }
+  tbody tr:hover td {
+    background: rgba(59, 130, 246, 0.08);
+  }
+
+  /* Formula / Node Overview */
+  .logic-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 8px;
+  }
+  .logic-card {
+    background: #151922;
+    border: 1px solid #2a3344;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.76rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .logic-formula {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #34d399;
+    font-size: 0.74rem;
+    word-break: break-all;
+  }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 920px) {
+    .viewer-layout {
+      grid-template-columns: 1fr;
+    }
+    .chart-box {
+      height: 340px;
+    }
+    .range-sliders {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span>📈 Economy Sim 推移グラフビューア</span>
+    <span class="badge">JSON Viewer</span>
+  </div>
+  <div class="header-actions">
+    <button class="primary" onclick="triggerFileOpen()">📂 JSONファイルを開く</button>
+    <button id="btnCompareOpen" class="hidden" onclick="triggerCompareOpen()">➕ 比較JSONを重ねる</button>
+    <button id="btnExportCsv" class="hidden" onclick="exportCSV()">📊 CSV出力</button>
+    <button id="btnExportPng" class="hidden" onclick="exportChartPNG()">🖼️ 画像保存 (PNG)</button>
+  </div>
+</header>
+
+<input type="file" id="mainJsonInput" accept=".json,application/json" class="hidden" onchange="handleMainJsonFile(event)">
+<input type="file" id="compareJsonInput" accept=".json,application/json" class="hidden" onchange="handleCompareJsonFile(event)">
+
+<main>
+  <!-- File Dropzone -->
+  <div class="dropzone" id="dropzone" onclick="triggerFileOpen()">
+    <div style="font-size:1.5rem;">📁</div>
+    <div style="font-weight:700; font-size:0.95rem;" id="dropzoneTitle">Economy Node Sim で保存した JSON ファイルをドロップ、またはタップして選択</div>
+    <div style="font-size:0.78rem; color:var(--text-muted);" id="dropzoneSub">パラメータ推移履歴・ステップ経過・計算式構成を自動で解析してグラフ化します</div>
+  </div>
+
+  <!-- Loaded Content Area -->
+  <div id="viewerContent" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+    <!-- Summary Meta Cards -->
+    <div class="meta-grid" id="metaGrid"></div>
+
+    <!-- Main Chart & Series Controls -->
+    <div class="viewer-layout">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">📈 パラメータ推移チャート</div>
+          <div class="chart-toolbar">
+            <button id="btnNormToggle" onclick="toggleNormalizedMode()" title="各パラメータを0%〜100%に正規化して変化率を比較">⚖️ 正規化 (0-100%)</button>
+            <button id="btnLogToggle" onclick="toggleLogScale()" title="Y軸を対数スケールに切替">📐 対数軸 (Log)</button>
+            <button id="btnPointsToggle" onclick="togglePointMarkers()" title="データ点の丸印を表示/非表示">● 点表示</button>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <canvas id="mainChart"></canvas>
+        </div>
+
+        <!-- Range Filter & Step Inspector -->
+        <div class="range-box">
+          <div class="range-row" style="justify-content:space-between;">
+            <span>🔍 表示範囲の絞り込み: <strong id="rangeLabelText" style="color:#60a5fa;">全期間</strong></span>
+            <button style="padding:3px 8px; font-size:0.74rem;" onclick="resetRangeSliders()">全期間に戻す</button>
+          </div>
+          <div class="range-sliders">
+            <div class="slider-item">
+              <span>開始位置: <strong id="startIdxLabel">0</strong></span>
+              <input type="range" id="startRangeSlider" min="0" max="0" value="0" oninput="onRangeChange()">
+            </div>
+            <div class="slider-item">
+              <span>終了位置: <strong id="endIdxLabel">0</strong></span>
+              <input type="range" id="endRangeSlider" min="0" max="0" value="0" oninput="onRangeChange()">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Series Legend & Stats -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🎛️ パラメータ一覧・統計</div>
+          <div style="display:flex; gap:4px;">
+            <button style="padding:3px 7px; font-size:0.72rem;" onclick="setAllSeriesVisible(true)">全表示</button>
+            <button style="padding:3px 7px; font-size:0.72rem;" onclick="setAllSeriesVisible(false)">全解除</button>
+          </div>
+        </div>
+        <div style="font-size:0.72rem; color:var(--text-muted);">項目をタップするとグラフ上の表示/非表示を切り替えられます。</div>
+        <div class="series-list" id="seriesList"></div>
+      </div>
+    </div>
+
+    <!-- Node / Formula Summary -->
+    <div class="panel" id="logicPanel">
+      <div class="panel-header">
+        <div class="panel-title">⚙️ 保存時の計算式・コネクション構成（処理順）</div>
+        <span style="font-size:0.74rem; color:var(--text-muted);" id="logicCountLabel"></span>
+      </div>
+      <div class="logic-list" id="logicList"></div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">📋 ステップ別数値テーブル</div>
+        <span style="font-size:0.74rem; color:var(--text-muted);">表示範囲内の各ステップ値を一覧表示</span>
+      </div>
+      <div class="table-wrap">
+        <table id="dataTable"></table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  let primaryData = null;
+  let compareData = null;
+  let visibleSeries = {};
+  let isNormalized = false;
+  let isLogScale = false;
+  let showPoints = false;
+  let rangeStart = 0;
+  let rangeEnd = 0;
+  let chartInstance = null;
+
+  const FALLBACK_COLORS = [
+    '#3b82f6', '#10b981', '#f59e0b', '#f43f5e',
+    '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'
+  ];
+
+  // Drag & Drop setup
+  const dropzone = document.getElementById('dropzone');
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) readJsonFile(file, false);
+  });
+
+  function triggerFileOpen() {
+    const inp = document.getElementById('mainJsonInput');
+    inp.value = '';
+    inp.click();
+  }
+
+  function triggerCompareOpen() {
+    const inp = document.getElementById('compareJsonInput');
+    inp.value = '';
+    inp.click();
+  }
+
+  function handleMainJsonFile(e) {
+    const file = e.target?.files?.[0];
+    if (file) readJsonFile(file, false);
+  }
+
+  function handleCompareJsonFile(e) {
+    const file = e.target?.files?.[0];
+    if (file) readJsonFile(file, true);
+  }
+
+  function readJsonFile(file, isCompare) {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        const normalized = normalizeSimJson(parsed, file.name);
+        if (isCompare) {
+          compareData = normalized;
+          renderAll();
+        } else {
+          primaryData = normalized;
+          compareData = null;
+          visibleSeries = {};
+          normalized.params.forEach(p => { visibleSeries[p.id] = true; });
+          rangeStart = 0;
+          rangeEnd = Math.max(0, normalized.labels.length - 1);
+          setupRangeSliders();
+          onFileLoadedUI(file.name);
+          renderAll();
+        }
+      } catch (err) {
+        alert(`JSONの解析に失敗しました: ${err.message}`);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function normalizeSimJson(raw, fileName) {
+    if (!raw || !Array.isArray(raw.nodes)) {
+      throw new Error('Economy Node Sim のJSON形式（nodes配列）ではありません。');
+    }
+
+    const params = raw.nodes
+      .filter(n => n.type === 'param')
+      .map((p, idx) => {
+        const hist = Array.isArray(p.history) && p.history.length > 0
+          ? p.history.map(v => Number(v) || 0)
+          : [Number(p.currentValue ?? p.initialValue ?? 0)];
+        return {
+          id: String(p.id || `param_${idx}`),
+          name: String(p.name || `パラメータ ${idx + 1}`),
+          color: p.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+          initialValue: Number(p.initialValue ?? hist[0] ?? 0),
+          currentValue: Number(p.currentValue ?? hist[hist.length - 1] ?? 0),
+          history: hist
+        };
+      });
+
+    if (params.length === 0) {
+      throw new Error('パラメータノードが見つかりませんでした。');
+    }
+
+    const maxLen = Math.max(...params.map(p => p.history.length));
+    const rawLabels = Array.isArray(raw.simulation?.chartLabels) ? raw.simulation.chartLabels : [];
+    const labels = Array.from({ length: maxLen }, (_, i) =>
+      rawLabels[i] !== undefined ? String(rawLabels[i]) : `Step ${i}`
+    );
+
+    const nodeNameMap = {};
+    raw.nodes.forEach(n => { nodeNameMap[n.id] = n.name || n.id; });
+
+    const funcs = raw.nodes
+      .filter(n => n.type === 'func')
+      .map(f => ({
+        id: f.id,
+        name: f.name || '無名コネクション',
+        formula: f.formula || '',
+        frequency: f.frequency || 'day',
+        intervalDays: f.intervalDays || 7,
+        outputName: nodeNameMap[f.outputId] || '未出力',
+        outputMode: f.outputMode === 'set' ? '=' : '+='
+      }));
+
+    return {
+      fileName,
+      version: raw.version || '-',
+      exportedAt: raw.exportedAt || '',
+      stepCount: raw.simulation?.stepCount ?? Math.max(0, maxLen - 1),
+      elapsedDays: raw.simulation?.elapsedDays ?? 0,
+      timeUnit: raw.settings?.timeUnit || 'day',
+      labels,
+      params,
+      funcs
+    };
+  }
+
+  function onFileLoadedUI(fileName) {
+    dropzone.classList.add('compact');
+    document.getElementById('dropzoneTitle').textContent = `📄 読込中: ${fileName}`;
+    document.getElementById('dropzoneSub').textContent = '別のJSONファイルをドロップまたはクリックで切替';
+    document.getElementById('viewerContent').classList.remove('hidden');
+    document.getElementById('btnCompareOpen').classList.remove('hidden');
+    document.getElementById('btnExportCsv').classList.remove('hidden');
+    document.getElementById('btnExportPng').classList.remove('hidden');
+  }
+
+  function setupRangeSliders() {
+    if (!primaryData) return;
+    const maxIdx = Math.max(0, primaryData.labels.length - 1);
+    const sStart = document.getElementById('startRangeSlider');
+    const sEnd = document.getElementById('endRangeSlider');
+    sStart.max = maxIdx;
+    sEnd.max = maxIdx;
+    sStart.value = rangeStart;
+    sEnd.value = rangeEnd;
+  }
+
+  function resetRangeSliders() {
+    if (!primaryData) return;
+    rangeStart = 0;
+    rangeEnd = Math.max(0, primaryData.labels.length - 1);
+    setupRangeSliders();
+    renderAll();
+  }
+
+  function onRangeChange() {
+    const sStart = document.getElementById('startRangeSlider');
+    const sEnd = document.getElementById('endRangeSlider');
+    let v1 = parseInt(sStart.value, 10) || 0;
+    let v2 = parseInt(sEnd.value, 10) || 0;
+    if (v1 > v2) {
+      [v1, v2] = [v2, v1];
+    }
+    rangeStart = v1;
+    rangeEnd = v2;
+    renderAll();
+  }
+
+  function toggleNormalizedMode() {
+    isNormalized = !isNormalized;
+    document.getElementById('btnNormToggle').classList.toggle('active-toggle', isNormalized);
+    renderChart();
+  }
+
+  function toggleLogScale() {
+    isLogScale = !isLogScale;
+    document.getElementById('btnLogToggle').classList.toggle('active-toggle', isLogScale);
+    renderChart();
+  }
+
+  function togglePointMarkers() {
+    showPoints = !showPoints;
+    document.getElementById('btnPointsToggle').classList.toggle('active-toggle', showPoints);
+    renderChart();
+  }
+
+  function toggleSeriesVisibility(paramId) {
+    visibleSeries[paramId] = !visibleSeries[paramId];
+    renderAll();
+  }
+
+  function setAllSeriesVisible(flag) {
+    if (!primaryData) return;
+    primaryData.params.forEach(p => { visibleSeries[p.id] = flag; });
+    renderAll();
+  }
+
+  function renderAll() {
+    if (!primaryData) return;
+    updateRangeLabels();
+    renderMetaCards();
+    renderSeriesCards();
+    renderChart();
+    renderLogicCards();
+    renderDataTable();
+  }
+
+  function updateRangeLabels() {
+    const startLbl = primaryData.labels[rangeStart] ?? rangeStart;
+    const endLbl = primaryData.labels[rangeEnd] ?? rangeEnd;
+    document.getElementById('startIdxLabel').textContent = `${rangeStart} (${startLbl})`;
+    document.getElementById('endIdxLabel').textContent = `${rangeEnd} (${endLbl})`;
+    document.getElementById('rangeLabelText').textContent = `${startLbl} 〜 ${endLbl}（${rangeEnd - rangeStart + 1}点）`;
+  }
+
+  function renderMetaCards() {
+    const unitLabel = { day: '1日単位', month: '1ヶ月単位 (30日)', year: '1年単位 (365日)' }[primaryData.timeUnit] || primaryData.timeUnit;
+    const exportedStr = primaryData.exportedAt
+      ? new Date(primaryData.exportedAt).toLocaleString('ja-JP')
+      : '不明';
+
+    const compareCard = compareData
+      ? `<div class="meta-card">
+          <span class="meta-label">比較重ね合わせ中 (破線)</span>
+          <span class="meta-value" style="font-size:0.84rem; color:#c084fc;">${escapeHtml(compareData.fileName)}</span>
+        </div>`
+      : '';
+
+    document.getElementById('metaGrid').innerHTML = `
+      <div class="meta-card">
+        <span class="meta-label">総経過日数</span>
+        <span class="meta-value emerald">${primaryData.elapsedDays.toLocaleString()} 日</span>
+      </div>
+      <div class="meta-card">
+        <span class="meta-label">実行ステップ数 / 記録点数</span>
+        <span class="meta-value">${primaryData.stepCount.toLocaleString()} Step (${primaryData.labels.length}点)</span>
+      </div>
+      <div class="meta-card">
+        <span class="meta-label">シミュレーション単位</span>
+        <span class="meta-value">${unitLabel}</span>
+      </div>
+      <div class="meta-card">
+        <span class="meta-label">保存日時 (Sim v${escapeHtml(primaryData.version)})</span>
+        <span class="meta-value" style="font-size:0.84rem;">${escapeHtml(exportedStr)}</span>
+      </div>
+      ${compareCard}
+    `;
+  }
+
+  function renderSeriesCards() {
+    const container = document.getElementById('seriesList');
+    container.innerHTML = primaryData.params.map(p => {
+      const slice = p.history.slice(rangeStart, rangeEnd + 1);
+      const minVal = slice.length ? Math.min(...slice) : 0;
+      const maxVal = slice.length ? Math.max(...slice) : 0;
+      const lastVal = slice.length ? slice[slice.length - 1] : p.currentValue;
+      const firstVal = slice.length ? slice[0] : p.initialValue;
+      const diff = lastVal - firstVal;
+      const diffStr = `${diff >= 0 ? '+' : ''}${formatNum(diff)}`;
+      const isVis = visibleSeries[p.id] !== false;
+
+      return `
+        <div class="series-card ${isVis ? '' : 'muted'}" onclick="toggleSeriesVisibility('${p.id}')">
+          <div class="series-card-top">
+            <div class="series-name-wrap">
+              <span class="color-dot" style="background:${p.color};"></span>
+              <span class="series-name">${escapeHtml(p.name)}</span>
+            </div>
+            <span style="font-size:0.72rem; color:${diff >= 0 ? '#34d399' : '#fb7185'}; font-weight:700;">${diffStr}</span>
+          </div>
+          <div class="series-stats">
+            <div><span>最小</span><strong>${formatNum(minVal)}</strong></div>
+            <div><span>最大</span><strong>${formatNum(maxVal)}</strong></div>
+            <div><span>終了値</span><strong>${formatNum(lastVal)}</strong></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function normalizeArray(arr) {
+    if (arr.length === 0) return [];
+    const min = Math.min(...arr);
+    const max = Math.max(...arr);
+    const span = max - min;
+    if (span === 0) return arr.map(() => 50);
+    return arr.map(v => ((v - min) / span) * 100);
+  }
+
+  function renderChart() {
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    const slicedLabels = primaryData.labels.slice(rangeStart, rangeEnd + 1);
+
+    const datasets = [];
+    primaryData.params.forEach(p => {
+      if (visibleSeries[p.id] === false) return;
+      const rawSlice = p.history.slice(rangeStart, rangeEnd + 1);
+      const dataArr = isNormalized ? normalizeArray(rawSlice) : rawSlice;
+
+      datasets.push({
+        label: isNormalized ? `${p.name} (%)` : p.name,
+        data: dataArr,
+        borderColor: p.color,
+        backgroundColor: p.color + '22',
+        borderWidth: 2.4,
+        pointRadius: showPoints ? 3.5 : (dataArr.length > 60 ? 0 : 2),
+        pointHoverRadius: 5,
+        tension: 0.12
+      });
+
+      if (compareData) {
+        const compParam = compareData.params.find(cp => cp.name === p.name || cp.id === p.id);
+        if (compParam) {
+          const compSlice = compParam.history.slice(rangeStart, rangeEnd + 1);
+          const compArr = isNormalized ? normalizeArray(compSlice) : compSlice;
+          datasets.push({
+            label: `${p.name} [比較]`,
+            data: compArr,
+            borderColor: p.color,
+            borderDash: [6, 4],
+            borderWidth: 1.8,
+            pointRadius: 0,
+            tension: 0.12
+          });
+        }
+      }
+    });
+
+    if (chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(ctx, {
+      type: 'line',
+      data: { labels: slicedLabels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            labels: { color: '#f1f5f9', font: { size: 12 } }
+          },
+          tooltip: {
+            callbacks: {
+              label: (context) => {
+                const val = context.parsed.y;
+                return `${context.dataset.label}: ${isNormalized ? val.toFixed(1) + '%' : formatNum(val)}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: '#94a3b8', maxTicksLimit: 14 },
+            grid: { color: '#262f40' }
+          },
+          y: {
+            type: isLogScale ? 'logarithmic' : 'linear',
+            ticks: {
+              color: '#94a3b8',
+              callback: (val) => isNormalized ? `${val}%` : formatNum(val)
+            },
+            grid: { color: '#262f40' }
+          }
+        }
+      }
+    });
+  }
+
+  function renderLogicCards() {
+    const list = document.getElementById('logicList');
+    const freqMap = { day: '毎日', month: '毎月', year: '毎年' };
+    document.getElementById('logicCountLabel').textContent = `${primaryData.funcs.length} 個のコネクション`;
+
+    if (primaryData.funcs.length === 0) {
+      list.innerHTML = `<div style="font-size:0.78rem; color:var(--text-muted);">コネクションノードは記録されていません。</div>`;
+      return;
+    }
+
+    list.innerHTML = primaryData.funcs.map((f, idx) => {
+      const freqText = f.frequency === 'custom' ? `${f.intervalDays}日毎` : (freqMap[f.frequency] || f.frequency);
+      return `
+        <div class="logic-card">
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <strong>#${idx + 1} ${escapeHtml(f.name)}</strong>
+            <span style="color:#94a3b8;">${escapeHtml(freqText)}</span>
+          </div>
+          <div class="logic-formula">${escapeHtml(f.outputName)} ${escapeHtml(f.outputMode)} ${escapeHtml(f.formula)}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderDataTable() {
+    const table = document.getElementById('dataTable');
+    const activeParams = primaryData.params.filter(p => visibleSeries[p.id] !== false);
+    const slicedLabels = primaryData.labels.slice(rangeStart, rangeEnd + 1);
+
+    const headHtml = `
+      <thead>
+        <tr>
+          <th>時点</th>
+          ${activeParams.map(p => `<th style="color:${p.color};">${escapeHtml(p.name)}</th>`).join('')}
+        </tr>
+      </thead>
+    `;
+
+    const bodyRows = slicedLabels.map((lbl, offset) => {
+      const idx = rangeStart + offset;
+      return `
+        <tr>
+          <td>${escapeHtml(lbl)}</td>
+          ${activeParams.map(p => `<td>${formatNum(p.history[idx] ?? 0)}</td>`).join('')}
+        </tr>
+      `;
+    }).join('');
+
+    table.innerHTML = `${headHtml}<tbody>${bodyRows}</tbody>`;
+  }
+
+  function exportCSV() {
+    if (!primaryData) return;
+    const headers = ['StepIndex', 'Label', ...primaryData.params.map(p => p.name)];
+    const rows = [headers.join(',')];
+
+    for (let i = rangeStart; i <= rangeEnd; i++) {
+      const row = [
+        i,
+        `"${String(primaryData.labels[i] ?? '').replace(/"/g, '""')}"`,
+        ...primaryData.params.map(p => p.history[i] ?? '')
+      ];
+      rows.push(row.join(','));
+    }
+
+    const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+    const blob = new Blob([bom, rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `economy_trend_${Date.now()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportChartPNG() {
+    if (!chartInstance) return;
+    const url = chartInstance.toBase64Image('image/png', 1);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `economy_chart_${Date.now()}.png`;
+    a.click();
+  }
+
+  function formatNum(num) {
+    if (!Number.isFinite(num)) return '-';
+    return Number.isInteger(num)
+      ? num.toLocaleString()
+      : num.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+</script>
+</body>
+</html>
