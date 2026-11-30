@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>DOSUN TETHER 256 - 巨人と電源車の重撃戦術 (MSX 256x192 CPU Polygon)</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --panel: #151a22;
+    --border: #2b3545;
+    --text: #e6edf5;
+    --muted: #8b9bb0;
+    --accent: #f59e0b;
+    --danger: #ef4444;
+    --ok: #22c55e;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Hiragino Kaku Gothic ProN", monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  header {
+    width: 100%;
+    max-width: 720px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+  }
+  .title { font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
+  .status-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .badge { padding: 2px 6px; border-radius: 4px; background: #1e2633; border: 1px solid var(--border); font-size: 11px; }
+  button {
+    background: #1f2937;
+    color: var(--text);
+    border: 1px solid #3b495e;
+    border-radius: 5px;
+    padding: 5px 9px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.active { background: #3b2809; border-color: var(--accent); color: #fde68a; }
+  button.danger { background: #3a1418; border-color: var(--danger); color: #fecaca; }
+  button.primary { background: #143622; border-color: var(--ok); color: #bbf7d0; }
+
+  #viewport-wrap {
+    flex: 1;
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    position: relative;
+    min-height: 0;
+  }
+  canvas#screen {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #000;
+    border: 2px solid var(--border);
+    border-radius: 4px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+    touch-action: none;
+  }
+
+  #controls {
+    width: 100%;
+    max-width: 720px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 7px 10px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .gauges {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    font-size: 10px;
+  }
+  .gbox {
+    background: #10141b;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 6px;
+  }
+  .glabel { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 2px; }
+  .gbar { height: 5px; background: #222a36; border-radius: 2px; overflow: hidden; }
+  .gfill { height: 100%; transition: width 0.12s linear; }
+  #log {
+    font-size: 11px;
+    color: #cbd5e1;
+    background: #0d1117;
+    border: 1px solid #222b38;
+    border-radius: 4px;
+    padding: 4px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hint { font-size: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">DOSUN TETHER 256</div>
+    <div class="status-row">
+      <span class="badge" id="phaseBadge">TURN 1 / PLAN</span>
+      <span class="badge" id="fpsBadge">-- FPS</span>
+      <button id="sndBtn">SOUND: ON</button>
+      <button id="resetBtn">RESET</button>
+    </div>
+  </header>
+
+  <div id="viewport-wrap">
+    <canvas id="screen" width="256" height="192"></canvas>
+  </div>
+
+  <div id="controls">
+    <div class="gauges">
+      <div class="gbox">
+        <div class="glabel"><span>1P HP</span><span id="p1HpTxt">100</span></div>
+        <div class="gbar"><div class="gfill" id="p1HpBar" style="width:100%;background:#38bdf8;"></div></div>
+      </div>
+      <div class="gbox">
+        <div class="glabel"><span>CABLE</span><span id="cableTxt">0.0/6.5</span></div>
+        <div class="gbar"><div class="gfill" id="cableBar" style="width:0%;background:#f59e0b;"></div></div>
+      </div>
+      <div class="gbox">
+        <div class="glabel"><span>CAPACITOR</span><span id="capTxt">60%</span></div>
+        <div class="gbar"><div class="gfill" id="capBar" style="width:60%;background:#22c55e;"></div></div>
+      </div>
+      <div class="gbox">
+        <div class="glabel"><span>ENEMY HP</span><span id="enHpTxt">100</span></div>
+        <div class="gbar"><div class="gfill" id="enHpBar" style="width:100%;background:#ef4444;"></div></div>
+      </div>
+    </div>
+
+    <div class="bar">
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+        <button id="modeGiant" class="active">巨人: 移動/拳</button>
+        <button id="modeCar">電源車: 移動</button>
+        <button id="modeMicro">小隊: 支援/妨害</button>
+        <button id="btnPunch" class="danger">重撃「ドスン」予約</button>
+      </div>
+      <div style="display:flex;gap:5px;">
+        <button id="btnExec" class="primary">フェイズ実行 ▶</button>
+      </div>
+    </div>
+
+    <div class="bar">
+      <div id="log" style="flex:1;">盤面クリックで移動先指定、または「重撃ドスン」予約後に「フェイズ実行」を押してください。</div>
+      <span class="hint">ドラッグ:視点回転 / ホイール:ズーム</span>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // =========================================================================
+  // MSX 256x192 Full-Color CPU Software Polygon Rasterizer + Tactical Game
+  // =========================================================================
+  const W = 256;
+  const H = 192;
+  const canvas = document.getElementById("screen");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const imgData = ctx.createImageData(W, H);
+  const px32 = new Uint32Array(imgData.data.buffer);
+  const zbuf = new Float32Array(W * H);
+
+  // Little-endian ABGR helper for Uint32Array ImageData
+  function rgba32(r, g, b, a = 255) {
+    r = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+    g = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+    b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+    a = a < 0 ? 0 : a > 255 ? 255 : a | 0;
+    return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  }
+
+  function clearBuffers(skyTop, skyBot) {
+    zbuf.fill(1e9);
+    for (let y = 0; y < H; y++) {
+      const t = y / (H - 1);
+      const r = skyTop[0] + (skyBot[0] - skyTop[0]) * t;
+      const g = skyTop[1] + (skyBot[1] - skyTop[1]) * t;
+      const b = skyTop[2] + (skyBot[2] - skyTop[2]) * t;
+      const col = rgba32(r, g, b, 255);
+      const row = y * W;
+      for (let x = 0; x < W; x++) px32[row + x] = col;
+    }
+  }
+
+  function drawPixel(x, y, z, col) {
+    if (x < 0 || x >= W || y < 0 || y >= H) return;
+    const idx = y * W + x;
+    if (z < zbuf[idx]) {
+      zbuf[idx] = z;
+      px32[idx] = col;
+    }
+  }
+
+  function drawLine3D(p0, p1, col, cam) {
+    const v0 = worldToCam(p0, cam);
+    const v1 = worldToCam(p1, cam);
+    const near = 0.25;
+    if (v0.z < near && v1.z < near) return;
+    // Clip against near plane
+    let a = v0, b = v1;
+    if (a.z < near) {
+      const t = (near - a.z) / (b.z - a.z);
+      a = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: near };
+    } else if (b.z < near) {
+      const t = (near - b.z) / (a.z - b.z);
+      b = { x: b.x + (a.x - b.x) * t, y: b.y + (a.y - b.y) * t, z: near };
+    }
+    const s0 = projectCam(a);
+    const s1 = projectCam(b);
+    let x0 = Math.round(s0.x), y0 = Math.round(s0.y);
+    let x1 = Math.round(s1.x), y1 = Math.round(s1.y);
+    const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    const steps = Math.max(dx, dy, 1);
+    let i = 0;
+    while (true) {
+      const z = a.z + (b.z - a.z) * (i / steps);
+      drawPixel(x0, y0, z - 0.02, col);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
+      i++;
+    }
+  }
+
+  // Vector & Matrix math
+  function sub3(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+  function cross3(a, b) {
+    return {
+      x: a.y * b.z - a.z * b.y,
+      y: a.z * b.x - a.x * b.z,
+      z: a.x * b.y - a.y * b.x
+    };
+  }
+  function dot3(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+  function norm3(a) {
+    const l = Math.hypot(a.x, a.y, a.z) || 1;
+    return { x: a.x / l, y: a.y / l, z: a.z / l };
+  }
+
+  function worldToCam(p, cam) {
+    const dx = p.x - cam.pos.x;
+    const dy = p.y - cam.pos.y;
+    const dz = p.z - cam.pos.z;
+    const rx = dx * cam.right.x + dy * cam.right.y + dz * cam.right.z;
+    const uy = dx * cam.up.x + dy * cam.up.y + dz * cam.up.z;
+    const fz = dx * cam.fwd.x + dy * cam.fwd.y + dz * cam.fwd.z;
+    return { x: rx, y: uy, z: fz };
+  }
+
+  function projectCam(v) {
+    const fov = 175;
+    const invZ = fov / Math.max(0.2, v.z);
+    return {
+      x: W * 0.5 + v.x * invZ,
+      y: H * 0.54 - v.y * invZ,
+      z: v.z
+    };
+  }
+
+  // Clip convex polygon against z = near
+  function clipNear(pts, near = 0.25) {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const cur = pts[i];
+      const nxt = pts[(i + 1) % pts.length];
+      const cIn = cur.z >= near;
+      const nIn = nxt.z >= near;
+      if (cIn && nIn) {
+        out.push(nxt);
+      } else if (cIn && !nIn) {
+        const t = (near - cur.z) / (nxt.z - cur.z);
+        out.push({ x: cur.x + (nxt.x - cur.x) * t, y: cur.y + (nxt.y - cur.y) * t, z: near });
+      } else if (!cIn && nIn) {
+        const t = (near - cur.z) / (nxt.z - cur.z);
+        out.push({ x: cur.x + (nxt.x - cur.x) * t, y: cur.y + (nxt.y - cur.y) * t, z: near });
+        out.push(nxt);
+      }
+    }
+    return out;
+  }
+
+  // Scanline triangle rasterizer with perspective Z interpolation
+  function rasterTri(s0, s1, s2, col) {
+    let minX = Math.floor(Math.min(s0.x, s1.x, s2.x));
+    let maxX = Math.ceil(Math.max(s0.x, s1.x, s2.x));
+    let minY = Math.floor(Math.min(s0.y, s1.y, s2.y));
+    let maxY = Math.ceil(Math.max(s0.y, s1.y, s2.y));
+    if (maxX < 0 || minX >= W || maxY < 0 || minY >= H) return;
+    minX = Math.max(0, minX); maxX = Math.min(W - 1, maxX);
+    minY = Math.max(0, minY); maxY = Math.min(H - 1, maxY);
+
+    const denom = (s1.y - s2.y) * (s0.x - s2.x) + (s2.x - s1.x) * (s0.y - s2.y);
+    if (Math.abs(denom) < 1e-5) return;
+    const invDenom = 1 / denom;
+    const iz0 = 1 / s0.z, iz1 = 1 / s1.z, iz2 = 1 / s2.z;
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        const w0 = ((s1.y - s2.y) * (px - s2.x) + (s2.x - s1.x) * (py - s2.y)) * invDenom;
+        const w1 = ((s2.y - s0.y) * (px - s2.x) + (s0.x - s2.x) * (py - s2.y)) * invDenom;
+        const w2 = 1 - w0 - w1;
+        if (w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001) {
+          const iz = w0 * iz0 + w1 * iz1 + w2 * iz2;
+          const z = 1 / Math.max(1e-5, iz);
+          const idx = y * W + x;
+          if (z < zbuf[idx]) {
+            zbuf[idx] = z;
+            px32[idx] = col;
+          }
+        }
+      }
+    }
+  }
+
+  const SUN_DIR = norm3({ x: -0.55, y: 0.72, z: -0.42 });
+
+  function drawPoly3D(worldPts, baseRgb, cam, twoSided = false) {
+    if (worldPts.length < 3) return;
+    const e1 = sub3(worldPts[1], worldPts[0]);
+    const e2 = sub3(worldPts[2], worldPts[0]);
+    const n = norm3(cross3(e1, e2));
+    const toCam = sub3(cam.pos, worldPts[0]);
+    const facing = dot3(n, toCam);
+    if (!twoSided && facing <= 0) return;
+
+    const effectiveN = facing < 0 ? { x: -n.x, y: -n.y, z: -n.z } : n;
+    const diff = Math.max(0, dot3(effectiveN, SUN_DIR));
+    const light = 0.36 + diff * 0.68;
+    const col = rgba32(baseRgb[0] * light, baseRgb[1] * light, baseRgb[2] * light, 255);
+
+    const camPts = clipNear(worldPts.map(p => worldToCam(p, cam)), 0.25);
+    if (camPts.length < 3) return;
+    const scrPts = camPts.map(projectCam);
+    for (let i = 1; i < scrPts.length - 1; i++) {
+      rasterTri(scrPts[0], scrPts[i], scrPts[i + 1], col);
+    }
+  }
+
+  // Transform local point by joint frame (origin + yaw/pitch/roll)
+  function xform(origin, yaw, pitch, roll, localPt) {
+    // Rotate localPt around X (pitch), Z (roll), Y (yaw)
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+
+    // Pitch around X
+    let x1 = localPt.x;
+    let y1 = localPt.y * cp - localPt.z * sp;
+    let z1 = localPt.y * sp + localPt.z * cp;
+
+    // Roll around Z
+    let x2 = x1 * cr - y1 * sr;
+    let y2 = x1 * sr + y1 * cr;
+    let z2 = z1;
+
+    // Yaw around Y
+    let x3 = x2 * cy + z2 * sy;
+    let y3 = y2;
+    let z3 = -x2 * sy + z2 * cy;
+
+    return { x: origin.x + x3, y: origin.y + y3, z: origin.z + z3 };
+  }
+
+  function drawBoxPart(origin, yaw, pitch, roll, sx, sy, sz, rgb, cam) {
+    const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+    const corners = [
+      { x: -hx, y: -hy, z: -hz },
+      { x:  hx, y: -hy, z: -hz },
+      { x:  hx, y:  hy, z: -hz },
+      { x: -hx, y:  hy, z: -hz },
+      { x: -hx, y: -hy, z:  hz },
+      { x:  hx, y: -hy, z:  hz },
+      { x:  hx, y:  hy, z:  hz },
+      { x: -hx, y:  hy, z:  hz },
+    ].map(p => xform(origin, yaw, pitch, roll, p));
+
+    const faces = [
+      [0, 3, 2, 1], // -Z (front in local)
+      [4, 5, 6, 7], // +Z (back in local)
+      [1, 2, 6, 5], // +X (right)
+      [0, 4, 7, 3], // -X (left)
+      [3, 7, 6, 2], // +Y (top)
+      [0, 1, 5, 4], // -Y (bottom)
+    ];
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i];
+      drawPoly3D([corners[f[0]], corners[f[1]], corners[f[2]], corners[f[3]]], rgb, cam, false);
+    }
+  }
+
+  // =========================================================================
+  // Web Audio Synthesizer (Heavy "Dosun", Crane Servo, Power Car, Delayed Boom)
+  // =========================================================================
+  let audioCtx = null;
+  let soundOn = true;
+  const delayedBooms = [];
+
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playDosunSound(heavy = true) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+
+    // 1. Sub-bass "DOSUN" thump
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(heavy ? 115 : 140, now);
+    osc.frequency.exponentialRampToValueAtTime(26, now + 0.45);
+    gain.gain.setValueAtTime(heavy ? 0.55 : 0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.start(now); osc.stop(now + 0.5);
+
+    // 2. Filtered noise crunch / armor smash
+    const bufLen = Math.floor(ac.sampleRate * 0.35);
+    const nbuf = ac.createBuffer(1, bufLen, ac.sampleRate);
+    const data = nbuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.09));
+    }
+    const noise = ac.createBufferSource();
+    noise.buffer = nbuf;
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(heavy ? 650 : 900, now);
+    filter.frequency.exponentialRampToValueAtTime(110, now + 0.35);
+    const ngain = ac.createGain();
+    ngain.gain.setValueAtTime(heavy ? 0.45 : 0.25, now);
+    ngain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    noise.connect(filter); filter.connect(ngain); ngain.connect(ac.destination);
+    noise.start(now);
+
+    // 3. Delayed ground shockwave boom (speed-of-sound feel)
+    delayedBooms.push({ timeLeft: 0.24, power: heavy ? 1.0 : 0.5 });
+  }
+
+  function triggerDelayedBoom(power) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(68 * power + 25, now);
+    osc.frequency.exponentialRampToValueAtTime(20, now + 0.65);
+    g.gain.setValueAtTime(0.45 * power, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(now); osc.stop(now + 0.7);
+  }
+
+  function playServoTick() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(75, now);
+    osc.frequency.linearRampToValueAtTime(95, now + 0.08);
+    g.gain.setValueAtTime(0.05, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(now); osc.stop(now + 0.1);
+  }
+
+  // =========================================================================
+  // Game State: Macro Giants, Power Cars + Cable Limit, Micro Units, Terrain
+  // =========================================================================
+  const MAX_CABLE_LEN = 6.2;
+  const ARENA_HALF = 11.5;
+
+  let state = null;
+
+  function createInitialState() {
+    return {
+      turn: 1,
+      phase: "PLAN", // "PLAN" | "EXEC" | "OVER"
+      commandMode: "GIANT", // "GIANT" | "CAR" | "MICRO"
+      winner: null,
+      hitstop: 0,
+      shake: 0,
+      flash: 0,
+      animTime: 0,
+      execTimer: 0,
+      execDuration: 2.2,
+      shockwaves: [],
+      particles: [],
+      buildings: [
+        { x: -4.5, z: -5.5, w: 2.2, d: 2.2, h: 3.6, hp: 100, rgb: [110, 122, 138] },
+        { x:  4.2, z:  4.8, w: 2.4, d: 2.0, h: 4.0, hp: 100, rgb: [110, 122, 138] },
+        { x:  0.5, z: -6.2, w: 2.0, d: 2.0, h: 2.8, hp: 100, rgb: [125, 118, 108] },
+        { x: -5.2, z:  3.8, w: 2.2, d: 2.4, h: 3.2, hp: 100, rgb: [125, 118, 108] },
+      ],
+      p1: {
+        name: "1P巨神(素体)",
+        hp: 100, maxHp: 100,
+        cap: 65, maxCap: 100, // capacitor charge for heavy punch
+        pos: { x: -4.2, y: 0, z: 2.2 },
+        startPos: { x: -4.2, y: 0, z: 2.2 },
+        targetPos: { x: -4.2, y: 0, z: 2.2 },
+        yaw: 0.65,
+        punchQueued: false,
+        punchProgress: 0, // 0..1 during execution
+        punchHitDone: false,
+        stagger: 0,
+        walkCycle: 0,
+        rgbBody: [215, 222, 232],
+        rgbLimb: [165, 176, 192],
+        rgbAccent: [56, 189, 248],
+      },
+      p1Car: {
+        pos: { x: -6.8, y: 0, z: 4.4 },
+        startPos: { x: -6.8, y: 0, z: 4.4 },
+        targetPos: { x: -6.8, y: 0, z: 4.4 },
+        yaw: 0.65,
+        cableSlack: 1.0,
+      },
+      en: {
+        name: "敵巨神(素体)",
+        hp: 100, maxHp: 100,
+        cap: 60, maxCap: 100,
+        pos: { x: 4.5, y: 0, z: -2.5 },
+        startPos: { x: 4.5, y: 0, z: -2.5 },
+        targetPos: { x: 4.5, y: 0, z: -2.5 },
+        yaw: -2.4,
+        punchQueued: false,
+        punchProgress: 0,
+        punchHitDone: false,
+        stagger: 0,
+        walkCycle: 0,
+        rgbBody: [212, 206, 202],
+        rgbLimb: [152, 144, 140],
+        rgbAccent: [239, 68, 68],
+      },
+      enCar: {
+        pos: { x: 7.0, y: 0, z: -4.6 },
+        startPos: { x: 7.0, y: 0, z: -4.6 },
+        targetPos: { x: 7.0, y: 0, z: -4.6 },
+        yaw: -2.4,
+      },
+      micros: [
+        // Player micro units: Engineer & Support Tank
+        { side: 1, kind: "ENG", pos: { x: -2.2, z: 3.4 }, start: { x: -2.2, z: 3.4 }, target: { x: -2.2, z: 3.4 }, alive: true },
+        { side: 1, kind: "TNK", pos: { x: -5.4, z: 0.6 }, start: { x: -5.4, z: 0.6 }, target: { x: -5.4, z: 0.6 }, alive: true },
+        // Enemy micro units
+        { side: -1, kind: "ENG", pos: { x: 2.3, z: -3.6 }, start: { x: 2.3, z: -3.6 }, target: { x: 2.3, z: -3.6 }, alive: true },
+        { side: -1, kind: "TNK", pos: { x: 5.5, z: -0.8 }, start: { x: 5.5, z: -0.8 }, target: { x: 5.5, z: -0.8 }, alive: true },
+      ],
+      log: "盤面クリックで移動先指定、または「重撃ドスン」予約後に「フェイズ実行」を押してください。"
+    };
+  }
+
+  state = createInitialState();
+
+  function setLog(msg) {
+    state.log = msg;
+    document.getElementById("log").textContent = msg;
+  }
+
+  function dist2D(a, b) {
+    return Math.hypot(a.x - b.x, a.z - b.z);
+  }
+
+  function clampArena(p) {
+    return {
+      x: Math.max(-ARENA_HALF, Math.min(ARENA_HALF, p.x)),
+      z: Math.max(-ARENA_HALF, Math.min(ARENA_HALF, p.z)),
+    };
+  }
+
+  // Enforce cable length limit between giant and power car
+  function enforceCableLimit(giantPos, carPos, maxLen = MAX_CABLE_LEN) {
+    const dx = giantPos.x - carPos.x;
+    const dz = giantPos.z - carPos.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= maxLen || d < 1e-5) {
+      return { pos: { x: giantPos.x, y: giantPos.y, z: giantPos.z }, taut: d > maxLen * 0.85, dist: d };
+    }
+    const scale = maxLen / d;
+    return {
+      pos: { x: carPos.x + dx * scale, y: giantPos.y, z: carPos.z + dz * scale },
+      taut: true,
+      dist: maxLen
+    };
+  }
+
+  // =========================================================================
+  // Humanoid Dummy / Mannequin Giant Renderer (Articulated Limbs + Heavy Boxer)
+  // =========================================================================
+  function drawHumanoidGiant(g, cam, t) {
+    if (g.hp <= 0) return;
+
+    const hpRatio = Math.max(0.15, g.hp / g.maxHp);
+    // Exhausted / heavy boxer sway: slower cycle as HP drops, heavier lean
+    const fatigue = 1 - hpRatio;
+    const cycle = g.walkCycle;
+    const bob = Math.abs(Math.sin(cycle)) * (0.14 - fatigue * 0.06);
+    const swayZ = Math.sin(cycle * 0.5) * (0.06 + fatigue * 0.08) + (g.stagger > 0 ? Math.sin(t * 28) * 0.14 : 0);
+    const leanX = fatigue * 0.14 + (g.punchQueued ? 0.12 : 0);
+
+    // Punch animation pose: slow wind-up -> heavy forward smash -> recovery
+    let rShoulderPitch = -0.25 - fatigue * 0.25; // drooping tired arm default
+    let rElbowPitch = -0.65;
+    let lShoulderPitch = -0.20 - fatigue * 0.25;
+    let lElbowPitch = -0.55;
+    let torsoYaw = g.yaw;
+    let torsoPitch = leanX;
+
+    if (g.punchProgress > 0) {
+      const p = g.punchProgress;
+      if (p < 0.52) {
+        // Slow crane-like wind-up (0 -> 0.52)
+        const u = p / 0.52;
+        const ease = u * u * (3 - 2 * u);
+        rShoulderPitch = -0.25 - ease * 1.45; // raise high/back slowly
+        rElbowPitch = -0.65 - ease * 0.55;
+        torsoYaw = g.yaw - ease * 0.35;
+        torsoPitch = leanX - ease * 0.12;
+      } else if (p < 0.72) {
+        // Fast heavy smash ("DOSUN")
+        const u = (p - 0.52) / 0.20;
+        const smash = u * u;
+        rShoulderPitch = -1.70 + smash * 2.55; // swing down/forward hard
+        rElbowPitch = -1.20 + smash * 1.05;
+        torsoYaw = g.yaw - 0.35 + smash * 0.65;
+        torsoPitch = leanX + smash * 0.32;
+      } else {
+        // Heavy follow-through / recovery
+        const u = (p - 0.72) / 0.28;
+        rShoulderPitch = 0.85 * (1 - u) - 0.25 * u;
+        rElbowPitch = -0.15 * (1 - u) - 0.65 * u;
+        torsoYaw = g.yaw + 0.30 * (1 - u);
+        torsoPitch = leanX + 0.25 * (1 - u);
+      }
+    }
+
+    const legSwing = Math.sin(cycle) * (0.42 - fatigue * 0.18);
+    const base = { x: g.pos.x, y: g.pos.y + bob, z: g.pos.z };
+
+    // Hip / Pelvis
+    const hipOrigin = xform(base, torsoYaw, torsoPitch, swayZ, { x: 0, y: 1.45, z: 0 });
+    drawBoxPart(hipOrigin, torsoYaw, torsoPitch, swayZ, 1.05, 0.45, 0.72, g.rgbLimb, cam);
+
+    // Torso (mannequin block)
+    const torsoOrigin = xform(hipOrigin, 0, 0, 0, { x: 0, y: 0.85, z: 0 });
+    drawBoxPart(torsoOrigin, torsoYaw, torsoPitch, swayZ, 1.35, 1.30, 0.85, g.rgbBody, cam);
+
+    // Capacitor / Chest core indicator
+    const coreOrigin = xform(torsoOrigin, torsoYaw, torsoPitch, swayZ, { x: 0, y: 0.1, z: -0.46 });
+    const coreRgb = g.punchQueued ? [250, 204, 21] : g.rgbAccent;
+    drawBoxPart(coreOrigin, torsoYaw, torsoPitch, swayZ, 0.42, 0.32, 0.14, coreRgb, cam);
+
+    // Head + Visor
+    const headOrigin = xform(torsoOrigin, torsoYaw, torsoPitch * 0.6, swayZ, { x: 0, y: 0.96, z: 0 });
+    drawBoxPart(headOrigin, torsoYaw, torsoPitch * 0.6, swayZ, 0.64, 0.62, 0.64, g.rgbBody, cam);
+    const visorOrigin = xform(headOrigin, torsoYaw, torsoPitch * 0.6, swayZ, { x: 0, y: 0.02, z: -0.34 });
+    drawBoxPart(visorOrigin, torsoYaw, torsoPitch * 0.6, swayZ, 0.48, 0.16, 0.08, g.rgbAccent, cam);
+
+    // Left Arm (shoulder -> upper arm -> elbow -> forearm/fist)
+    const lShOrigin = xform(torsoOrigin, torsoYaw, torsoPitch, swayZ, { x: -0.92, y: 0.42, z: 0 });
+    drawBoxPart(lShOrigin, torsoYaw, torsoPitch, swayZ, 0.44, 0.44, 0.44, g.rgbAccent, cam);
+    const lUpOrigin = xform(lShOrigin, torsoYaw, lShoulderPitch, swayZ, { x: 0, y: -0.48, z: 0 });
+    drawBoxPart(lUpOrigin, torsoYaw, lShoulderPitch, swayZ, 0.38, 0.85, 0.38, g.rgbLimb, cam);
+    const lElbOrigin = xform(lUpOrigin, torsoYaw, lShoulderPitch, swayZ, { x: 0, y: -0.46, z: 0 });
+    const lForePitch = lShoulderPitch + lElbowPitch;
+    const lLoOrigin = xform(lElbOrigin, torsoYaw, lForePitch, swayZ, { x: 0, y: -0.45, z: 0 });
+    drawBoxPart(lLoOrigin, torsoYaw, lForePitch, swayZ, 0.42, 0.85, 0.42, g.rgbBody, cam);
+
+    // Right Arm (heavy punch arm)
+    const rShOrigin = xform(torsoOrigin, torsoYaw, torsoPitch, swayZ, { x: 0.92, y: 0.42, z: 0 });
+    drawBoxPart(rShOrigin, torsoYaw, torsoPitch, swayZ, 0.46, 0.46, 0.46, g.rgbAccent, cam);
+    const rUpOrigin = xform(rShOrigin, torsoYaw, rShoulderPitch, swayZ, { x: 0, y: -0.48, z: 0 });
+    drawBoxPart(rUpOrigin, torsoYaw, rShoulderPitch, swayZ, 0.40, 0.86, 0.40, g.rgbLimb, cam);
+    const rElbOrigin = xform(rUpOrigin, torsoYaw, rShoulderPitch, swayZ, { x: 0, y: -0.46, z: 0 });
+    const rForePitch = rShoulderPitch + rElbowPitch;
+    const rLoOrigin = xform(rElbOrigin, torsoYaw, rForePitch, swayZ, { x: 0, y: -0.48, z: 0 });
+    drawBoxPart(rLoOrigin, torsoYaw, rForePitch, swayZ, 0.50, 0.90, 0.50, g.rgbBody, cam);
+
+    // Left Leg
+    const lHipOrigin = xform(hipOrigin, torsoYaw, torsoPitch, swayZ, { x: -0.34, y: -0.22, z: 0 });
+    drawBoxPart(lHipOrigin, torsoYaw, legSwing, 0, 0.44, 0.82, 0.46, g.rgbLimb, cam);
+    const lKneeOrigin = xform(lHipOrigin, torsoYaw, legSwing, 0, { x: 0, y: -0.42, z: 0 });
+    const lShinPitch = Math.max(-0.2, -legSwing * 0.65);
+    const lShinOrigin = xform(lKneeOrigin, torsoYaw, lShinPitch, 0, { x: 0, y: -0.42, z: 0 });
+    drawBoxPart(lShinOrigin, torsoYaw, lShinPitch, 0, 0.42, 0.82, 0.48, g.rgbBody, cam);
+
+    // Right Leg
+    const rHipOrigin = xform(hipOrigin, torsoYaw, torsoPitch, swayZ, { x: 0.34, y: -0.22, z: 0 });
+    drawBoxPart(rHipOrigin, torsoYaw, -legSwing, 0, 0.44, 0.82, 0.46, g.rgbLimb, cam);
+    const rKneeOrigin = xform(rHipOrigin, torsoYaw, -legSwing, 0, { x: 0, y: -0.42, z: 0 });
+    const rShinPitch = Math.max(-0.2, legSwing * 0.65);
+    const rShinOrigin = xform(rKneeOrigin, torsoYaw, rShinPitch, 0, { x: 0, y: -0.42, z: 0 });
+    drawBoxPart(rShinOrigin, torsoYaw, rShinPitch, 0, 0.42, 0.82, 0.48, g.rgbBody, cam);
+  }
+
+  // =========================================================================
+  // Power Car, Cable, Micro Units & Arena Renderer
+  // =========================================================================
+  function drawPowerCar(car, accentRgb, cam) {
+    const p = { x: car.pos.x, y: 0.34, z: car.pos.z };
+    drawBoxPart(p, car.yaw, 0, 0, 1.05, 0.48, 1.55, [75, 85, 98], cam);
+    const gen = xform(p, car.yaw, 0, 0, { x: 0, y: 0.34, z: 0.1 });
+    drawBoxPart(gen, car.yaw, 0, 0, 0.78, 0.32, 0.92, accentRgb, cam);
+    // Wheels
+    const wheelOffs = [
+      [-0.56, -0.14, -0.52], [0.56, -0.14, -0.52],
+      [-0.56, -0.14,  0.52], [0.56, -0.14,  0.52],
+    ];
+    for (const [wx, wy, wz] of wheelOffs) {
+      const wp = xform(p, car.yaw, 0, 0, { x: wx, y: wy, z: wz });
+      drawBoxPart(wp, car.yaw, 0, 0, 0.22, 0.36, 0.36, [30, 34, 40], cam);
+    }
+  }
+
+  function drawCable(carPos, giantPos, cam, taut) {
+    const start = { x: carPos.x, y: 0.55, z: carPos.z };
+    const end = { x: giantPos.x, y: 1.25, z: giantPos.z };
+    const segs = 12;
+    const dist = Math.hypot(end.x - start.x, end.z - start.z);
+    const slackAmt = Math.max(0.08, (MAX_CABLE_LEN - dist) * 0.22);
+    const col = taut ? rgba32(255, 70, 50, 255) : rgba32(250, 195, 45, 255);
+
+    let prev = start;
+    for (let i = 1; i <= segs; i++) {
+      const t = i / segs;
+      const arch = Math.sin(t * Math.PI) * slackAmt;
+      const cur = {
+        x: start.x + (end.x - start.x) * t,
+        y: Math.max(0.08, start.y + (end.y - start.y) * t - arch),
+        z: start.z + (end.z - start.z) * t,
+      };
+      drawLine3D(prev, cur, col, cam);
+      prev = cur;
+    }
+  }
+
+  function drawGroundAndGrid(cam) {
+    // Ground quad
+    const gCol = [46, 54, 62];
+    drawPoly3D([
+      { x: -14, y: 0, z: -14 },
+      { x: -14, y: 0, z:  14 },
+      { x:  14, y: 0, z:  14 },
+      { x:  14, y: 0, z: -14 },
+    ], gCol, cam, true);
+
+    // Grid lines
+    const gridCol = rgba32(72, 84, 98, 255);
+    for (let g = -10; g <= 10; g += 2) {
+      drawLine3D({ x: g, y: 0.01, z: -10 }, { x: g, y: 0.01, z: 10 }, gridCol, cam);
+      drawLine3D({ x: -10, y: 0.01, z: g }, { x: 10, y: 0.01, z: g }, gridCol, cam);
+    }
+
+    // Cable reach ring around P1 power car
+    const ringSegs = 24;
+    const ringCol = rgba32(245, 158, 11, 255);
+    for (let i = 0; i < ringSegs; i++) {
+      const a0 = (i / ringSegs) * Math.PI * 2;
+      const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+      drawLine3D(
+        { x: state.p1Car.pos.x + Math.cos(a0) * MAX_CABLE_LEN, y: 0.03, z: state.p1Car.pos.z + Math.sin(a0) * MAX_CABLE_LEN },
+        { x: state.p1Car.pos.x + Math.cos(a1) * MAX_CABLE_LEN, y: 0.03, z: state.p1Car.pos.z + Math.sin(a1) * MAX_CABLE_LEN },
+        ringCol, cam
+      );
+    }
+
+    // Planned target markers in PLAN phase
+    if (state.phase === "PLAN") {
+      const markerCol = rgba32(56, 189, 248, 255);
+      const t = state.p1.targetPos;
+      drawLine3D({ x: t.x - 0.5, y: 0.05, z: t.z }, { x: t.x + 0.5, y: 0.05, z: t.z }, markerCol, cam);
+      drawLine3D({ x: t.x, y: 0.05, z: t.z - 0.5 }, { x: t.x, y: 0.05, z: t.z + 0.5 }, markerCol, cam);
+
+      const cCol = rgba32(34, 197, 94, 255);
+      const c = state.p1Car.targetPos;
+      drawLine3D({ x: c.x - 0.35, y: 0.05, z: c.z - 0.35 }, { x: c.x + 0.35, y: 0.05, z: c.z + 0.35 }, cCol, cam);
+      drawLine3D({ x: c.x - 0.35, y: 0.05, z: c.z + 0.35 }, { x: c.x + 0.35, y: 0.05, z: c.z - 0.35 }, cCol, cam);
+    }
+  }
+
+  function drawBuildingsAndMicros(cam) {
+    for (const b of state.buildings) {
+      if (b.hp <= 0) continue;
+      const h = b.h * (b.hp / 100);
+      drawBoxPart({ x: b.x, y: h * 0.5, z: b.z }, 0, 0, 0, b.w, h, b.d, b.rgb, cam);
+    }
+    for (const m of state.micros) {
+      if (!m.alive) continue;
+      const rgb = m.side === 1 ? (m.kind === "ENG" ? [74, 222, 128] : [96, 165, 250]) : [248, 113, 113];
+      drawBoxPart({ x: m.pos.x, y: 0.24, z: m.pos.z }, 0, 0, 0, 0.45, 0.48, 0.45, rgb, cam);
+    }
+  }
+
+  function drawEffects(cam) {
+    // Shockwave rings
+    for (const sw of state.shockwaves) {
+      const segs = 20;
+      const col = rgba32(255, 220, 120, 255);
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        drawLine3D(
+          { x: sw.x + Math.cos(a0) * sw.r, y: 0.06, z: sw.z + Math.sin(a0) * sw.r },
+          { x: sw.x + Math.cos(a1) * sw.r, y: 0.06, z: sw.z + Math.sin(a1) * sw.r },
+          col, cam
+        );
+      }
+    }
+    // Sparks / rubble bits
+    for (const pt of state.particles) {
+      drawBoxPart(pt.pos, pt.yaw, pt.pitch, 0, pt.s, pt.s, pt.s, pt.rgb, cam);
+    }
+  }
+
+  // =========================================================================
+  // Phase Execution & Heavy "DOSUN" Impact Logic
+  // =========================================================================
+  function startExecutionPhase() {
+    if (state.phase !== "PLAN") return;
+    ensureAudio();
+    state.phase = "EXEC";
+    state.execTimer = 0;
+    state.p1.startPos = { ...state.p1.pos };
+    state.p1Car.startPos = { ...state.p1Car.pos };
+    state.p1.punchProgress = 0;
+    state.p1.punchHitDone = false;
+
+    // Plan enemy moves & heavy punch when in range
+    state.en.startPos = { ...state.en.pos };
+    state.enCar.startPos = { ...state.enCar.pos };
+    state.en.punchProgress = 0;
+    state.en.punchHitDone = false;
+
+    const dToPlayer = dist2D(state.en.pos, state.p1.pos);
+    state.en.punchQueued = dToPlayer < 3.4 && state.en.cap >= 35;
+
+    if (!state.en.punchQueued) {
+      const dirToP1 = norm3({ x: state.p1.pos.x - state.en.pos.x, y: 0, z: state.p1.pos.z - state.en.pos.z });
+      const desiredEnCar = clampArena({
+        x: state.en.pos.x + dirToP1.x * 3.5,
+        z: state.en.pos.z + dirToP1.z * 3.5,
+      });
+      state.enCar.targetPos = desiredEnCar;
+      const desiredEn = clampArena({
+        x: state.en.pos.x + dirToP1.x * 2.1,
+        z: state.en.pos.z + dirToP1.z * 2.1,
+      });
+      state.en.targetPos = enforceCableLimit({ ...desiredEn, y: 0 }, { ...state.enCar.targetPos, y: 0 }).pos;
+    } else {
+      state.en.targetPos = { ...state.en.pos };
+      state.enCar.targetPos = { ...state.enCar.pos };
+    }
+
+    for (const m of state.micros) {
+      if (!m.alive) continue;
+      m.start = { ...m.pos };
+      if (m.side === -1) {
+        const g = state.en;
+        const angle = (m.kind === "ENG" ? 0.8 : -0.8) + state.turn * 0.4;
+        m.target = clampArena({
+          x: g.targetPos.x + Math.cos(angle) * 2.2,
+          z: g.targetPos.z + Math.sin(angle) * 2.2,
+        });
+      }
+    }
+
+    setLog("フェイズ実行中… 巨体と電源車が重々しく動く！");
+  }
+
+  function applyHeavyDosun(attacker, defender, isPlayer) {
+    // Heavyweight boxer rule: lower HP = heavier self-weight momentum + higher damage, slower speed
+    const fatigueBoost = 1 + (1 - attacker.hp / attacker.maxHp) * 0.65;
+    const capBoost = 0.75 + (attacker.cap / 100) * 0.75;
+    const dist = dist2D(attacker.pos, defender.pos);
+    const hitRange = 3.55;
+    const hitPos = {
+      x: attacker.pos.x + Math.sin(attacker.yaw) * 2.0,
+      z: attacker.pos.z + Math.cos(attacker.yaw) * 2.0,
+    };
+
+    // Shockwave & particles at impact point
+    state.shockwaves.push({ x: hitPos.x, z: hitPos.z, r: 0.3, maxR: 4.5, life: 0.55 });
+    for (let i = 0; i < 16; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.5 + Math.random() * 4.2;
+      state.particles.push({
+        pos: { x: hitPos.x, y: 0.4 + Math.random() * 1.2, z: hitPos.z },
+        vel: { x: Math.cos(ang) * spd, y: 2.0 + Math.random() * 4.5, z: Math.sin(ang) * spd },
+        yaw: Math.random() * 6,
+        pitch: Math.random() * 6,
+        s: 0.16 + Math.random() * 0.18,
+        life: 0.65 + Math.random() * 0.35,
+        rgb: i % 2 === 0 ? [250, 204, 21] : [130, 120, 110],
+      });
+    }
+
+    // Damage nearby buildings
+    for (const b of state.buildings) {
+      if (b.hp > 0 && Math.hypot(b.x - hitPos.x, b.z - hitPos.z) < 2.8) {
+        b.hp = Math.max(0, b.hp - 55);
+      }
+    }
+
+    attacker.cap = Math.max(0, attacker.cap - 35);
+    state.hitstop = 0.11;
+    state.shake = 0.45;
+    state.flash = 0.14;
+    playDosunSound(true);
+
+    if (dist <= hitRange) {
+      const dmg = Math.round(24 * fatigueBoost * capBoost);
+      defender.hp = Math.max(0, defender.hp - dmg);
+      defender.stagger = 0.65;
+      // Knockback pushed along attack vector
+      const kx = Math.sin(attacker.yaw) * 1.15;
+      const kz = Math.cos(attacker.yaw) * 1.15;
+      defender.pos = clampArena({ x: defender.pos.x + kx, z: defender.pos.z + kz });
+      setLog(`${attacker.name}の重撃「ドスン」！ ${defender.name}に${dmg}ダメージ！`);
+    } else {
+      setLog(`${attacker.name}の「ドスン」が地面を砕いた！（間合い外・瓦礫と衝撃波が発生）`);
+    }
+  }
+
+  function updateSimulation(dt) {
+    state.animTime += dt;
+
+    // Delayed boom sound processing
+    for (let i = delayedBooms.length - 1; i >= 0; i--) {
+      delayedBooms[i].timeLeft -= dt;
+      if (delayedBooms[i].timeLeft <= 0) {
+        triggerDelayedBoom(delayedBooms[i].power);
+        delayedBooms.splice(i, 1);
+      }
+    }
+
+    if (state.hitstop > 0) {
+      state.hitstop = Math.max(0, state.hitstop - dt);
+      return;
+    }
+
+    state.shake = Math.max(0, state.shake - dt * 1.4);
+    state.flash = Math.max(0, state.flash - dt * 1.2);
+
+    // Update shockwaves & particles
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+      const sw = state.shockwaves[i];
+      sw.life -= dt;
+      sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 8);
+      if (sw.life <= 0) state.shockwaves.splice(i, 1);
+    }
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.life -= dt;
+      pt.vel.y -= 11.5 * dt;
+      pt.pos.x += pt.vel.x * dt;
+      pt.pos.y = Math.max(0.08, pt.pos.y + pt.vel.y * dt);
+      pt.pos.z += pt.vel.z * dt;
+      pt.yaw += 5 * dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    if (state.phase !== "EXEC") return;
+
+    state.execTimer += dt;
+    const tNorm = Math.min(1, state.execTimer / state.execDuration);
+
+    // Move power cars smoothly
+    state.p1Car.pos.x = state.p1Car.startPos.x + (state.p1Car.targetPos.x - state.p1Car.startPos.x) * tNorm;
+    state.p1Car.pos.z = state.p1Car.startPos.z + (state.p1Car.targetPos.z - state.p1Car.startPos.z) * tNorm;
+    state.enCar.pos.x = state.enCar.startPos.x + (state.enCar.targetPos.x - state.enCar.startPos.x) * tNorm;
+    state.enCar.pos.z = state.enCar.startPos.z + (state.enCar.targetPos.z - state.enCar.startPos.z) * tNorm;
+
+    // Move micro units
+    for (const m of state.micros) {
+      if (!m.alive) continue;
+      m.pos.x = m.start.x + (m.target.x - m.start.x) * Math.min(1, tNorm * 1.25);
+      m.pos.z = m.start.z + (m.target.z - m.start.z) * Math.min(1, tNorm * 1.25);
+    }
+
+    // Giant movement & heavy punch
+    const stepGiant = (g, car, isPlayer) => {
+      const fatigue = 1 - Math.max(0.15, g.hp / g.maxHp);
+      // Slower crane-like speed as HP drops
+      const speedFactor = Math.max(0.45, 1.0 - fatigue * 0.52);
+      const moveT = Math.min(1, tNorm * speedFactor * 1.15);
+
+      if (!g.punchQueued) {
+        const rawX = g.startPos.x + (g.targetPos.x - g.startPos.x) * moveT;
+        const rawZ = g.startPos.z + (g.targetPos.z - g.startPos.z) * moveT;
+        const moved = Math.hypot(rawX - g.pos.x, rawZ - g.pos.z);
+        if (moved > 0.002) {
+          g.yaw = Math.atan2(rawX - g.pos.x, rawZ - g.pos.z);
+          g.walkCycle += dt * (2.6 - fatigue * 1.1);
+          if (Math.sin(g.walkCycle) > 0.96 && Math.random() < 0.25) playServoTick();
+        }
+        const res = enforceCableLimit({ x: rawX, y: 0, z: rawZ }, car.pos, MAX_CABLE_LEN);
+        g.pos.x = res.pos.x;
+        g.pos.z = res.pos.z;
+        car.cableSlack = 1 - res.dist / MAX_CABLE_LEN;
+      } else {
+        // Face target & perform heavy punch
+        const targetGiant = isPlayer ? state.en : state.p1;
+        g.yaw = Math.atan2(targetGiant.pos.x - g.pos.x, targetGiant.pos.z - g.pos.z);
+        g.punchProgress = tNorm;
+        if (tNorm >= 0.64 && !g.punchHitDone) {
+          g.punchHitDone = true;
+          applyHeavyDosun(g, targetGiant, isPlayer);
+        }
+      }
+
+      // Charge capacitor via power car proximity
+      const dCar = dist2D(g.pos, car.pos);
+      const chargeRate = dCar <= MAX_CABLE_LEN ? 18 : 6;
+      g.cap = Math.min(g.maxCap, g.cap + chargeRate * dt);
+    };
+
+    stepGiant(state.p1, state.p1Car, true);
+    stepGiant(state.en, state.enCar, false);
+
+    // Micro engineer & tank effects near end of phase
+    if (tNorm >= 0.95) {
+      for (const m of state.micros) {
+        if (!m.alive) continue;
+        if (m.side === 1 && m.kind === "ENG" && dist2D(m.pos, state.p1.pos) < 3.0) {
+          state.p1.cap = Math.min(state.p1.maxCap, state.p1.cap + 8);
+        }
+        if (m.side === 1 && m.kind === "TNK" && dist2D(m.pos, state.en.pos) < 3.2) {
+          state.en.hp = Math.max(1, state.en.hp - 4);
+        }
+      }
+    }
+
+    if (tNorm >= 1) {
+      state.p1.punchQueued = false;
+      state.p1.punchProgress = 0;
+      state.en.punchQueued = false;
+      state.en.punchProgress = 0;
+      state.p1.targetPos = { ...state.p1.pos };
+      state.p1Car.targetPos = { ...state.p1Car.pos };
+
+      if (state.en.hp <= 0) {
+        state.phase = "OVER";
+        state.winner = "1P";
+        setLog("勝利！ 敵巨神を「ドスン」の重撃で沈めた！");
+      } else if (state.p1.hp <= 0) {
+        state.phase = "OVER";
+        state.winner = "ENEMY";
+        setLog("敗北… 1P巨神が力尽きた。RESETで再戦できます。");
+      } else {
+        state.turn += 1;
+        state.phase = "PLAN";
+        setLog(`TURN ${state.turn}: 電源車と巨体の移動先を指定するか、「重撃ドスン」を予約してください。`);
+      }
+    }
+  }
+
+  // =========================================================================
+  // Camera & Raycast onto Ground Plane (y = 0) for Tactical Clicking
+  // =========================================================================
+  const camOrbit = { yaw: 0.55, pitch: 0.56, dist: 14.5 };
+
+  function buildCamera() {
+    const center = {
+      x: (state.p1.pos.x + state.en.pos.x) * 0.5,
+      y: 1.3,
+      z: (state.p1.pos.z + state.en.pos.z) * 0.5,
+    };
+    const cp = Math.cos(camOrbit.pitch), sp = Math.sin(camOrbit.pitch);
+    const cy = Math.cos(camOrbit.yaw), sy = Math.sin(camOrbit.yaw);
+
+    const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake * 1.4 : 0;
+    const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake * 1.4 : 0;
+
+    const pos = {
+      x: center.x + sy * cp * camOrbit.dist + shakeX,
+      y: center.y + sp * camOrbit.dist + shakeY,
+      z: center.z + cy * cp * camOrbit.dist,
+    };
+    const fwd = norm3(sub3(center, pos));
+    const worldUp = { x: 0, y: 1, z: 0 };
+    const right = norm3(cross3(fwd, worldUp));
+    const up = norm3(cross3(right, fwd));
+    return { pos, fwd, right, up };
+  }
+
+  function screenToGround(clientX, clientY, cam) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = ((clientX - rect.left) / rect.width) * W;
+    const sy = ((clientY - rect.top) / rect.height) * H;
+    const fov = 175;
+    const vx = (sx - W * 0.5) / fov;
+    const vy = -(sy - H * 0.54) / fov;
+    const vz = 1.0;
+
+    // Camera ray direction in world space
+    const dir = norm3({
+      x: cam.right.x * vx + cam.up.x * vy + cam.fwd.x * vz,
+      y: cam.right.y * vx + cam.up.y * vy + cam.fwd.y * vz,
+      z: cam.right.z * vx + cam.up.z * vy + cam.fwd.z * vz,
+    });
+    if (Math.abs(dir.y) < 1e-4) return null;
+    const t = -cam.pos.y / dir.y;
+    if (t < 0 || t > 80) return null;
+    return clampArena({ x: cam.pos.x + dir.x * t, z: cam.pos.z + dir.z * t });
+  }
+
+  // Pointer controls: click to set move target, drag to orbit camera
+  let dragStart = null;
+  let movedDist = 0;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    ensureAudio();
+    dragStart = { x: e.clientX, y: e.clientY };
+    movedDist = 0;
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!dragStart) return;
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+    movedDist += Math.hypot(dx, dy);
+    dragStart = { x: e.clientX, y: e.clientY };
+    camOrbit.yaw -= dx * 0.008;
+    camOrbit.pitch = Math.max(0.22, Math.min(1.22, camOrbit.pitch + dy * 0.007));
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (!dragStart) return;
+    const wasClick = movedDist < 6;
+    dragStart = null;
+    if (!wasClick || state.phase !== "PLAN") return;
+
+    const cam = buildCamera();
+    const hit = screenToGround(e.clientX, e.clientY, cam);
+    if (!hit) return;
+
+    if (state.commandMode === "CAR") {
+      state.p1Car.targetPos = hit;
+      setLog(`電源車の移動先を (${hit.x.toFixed(1)}, ${hit.z.toFixed(1)}) に指定。ケーブル圏に注意！`);
+    } else if (state.commandMode === "MICRO") {
+      const eng = state.micros.find(m => m.side === 1 && m.kind === "ENG" && m.alive);
+      const tnk = state.micros.find(m => m.side === 1 && m.kind === "TNK" && m.alive);
+      if (eng) eng.target = clampArena({ x: hit.x - 1.1, z: hit.z + 1.0 });
+      if (tnk) tnk.target = clampArena({ x: hit.x + 1.1, z: hit.z - 1.0 });
+      setLog(`小隊(工兵・戦車)の展開先を (${hit.x.toFixed(1)}, ${hit.z.toFixed(1)}) に指定。`);
+    } else {
+      state.p1.punchQueued = false;
+      const checked = enforceCableLimit({ x: hit.x, y: 0, z: hit.z }, { ...state.p1Car.targetPos, y: 0 }, MAX_CABLE_LEN);
+      state.p1.targetPos = { x: checked.pos.x, z: checked.pos.z };
+      setLog(checked.taut
+        ? `ケーブル限界(${MAX_CABLE_LEN.toFixed(1)})で移動範囲を制限。電源車も進めよう！`
+        : `巨人の移動先を (${checked.pos.x.toFixed(1)}, ${checked.pos.z.toFixed(1)}) に指定。`);
+    }
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    camOrbit.dist = Math.max(7.5, Math.min(24.0, camOrbit.dist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  // =========================================================================
+  // UI Wiring & Main Loop
+  // =========================================================================
+  function setModeBtn(mode) {
+    state.commandMode = mode;
+    document.getElementById("modeGiant").classList.toggle("active", mode === "GIANT");
+    document.getElementById("modeCar").classList.toggle("active", mode === "CAR");
+    document.getElementById("modeMicro").classList.toggle("active", mode === "MICRO");
+  }
+
+  document.getElementById("modeGiant").addEventListener("click", () => setModeBtn("GIANT"));
+  document.getElementById("modeCar").addEventListener("click", () => setModeBtn("CAR"));
+  document.getElementById("modeMicro").addEventListener("click", () => setModeBtn("MICRO"));
+
+  document.getElementById("btnPunch").addEventListener("click", () => {
+    if (state.phase !== "PLAN") return;
+    state.p1.punchQueued = true;
+    state.p1.targetPos = { ...state.p1.pos };
+    setLog("重撃「ドスン」を予約！ ゆっくり振りかぶり、当たれば凄まじい衝撃！");
+  });
+
+  document.getElementById("btnExec").addEventListener("click", () => {
+    startExecutionPhase();
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state = createInitialState();
+    setModeBtn("GIANT");
+    setLog(state.log);
+  });
+
+  document.getElementById("sndBtn").addEventListener("click", (e) => {
+    soundOn = !soundOn;
+    e.target.textContent = `SOUND: ${soundOn ? "ON" : "OFF"}`;
+    if (soundOn) ensureAudio();
+  });
+
+  function syncHUD() {
+    document.getElementById("phaseBadge").textContent = `TURN ${state.turn} / ${state.phase}`;
+    const cDist = dist2D(state.p1.pos, state.p1Car.pos);
+    document.getElementById("p1HpTxt").textContent = `${state.p1.hp}`;
+    document.getElementById("p1HpBar").style.width = `${(state.p1.hp / state.p1.maxHp) * 100}%`;
+
+    document.getElementById("cableTxt").textContent = `${cDist.toFixed(1)}/${MAX_CABLE_LEN.toFixed(1)}`;
+    const cRatio = Math.min(1, cDist / MAX_CABLE_LEN);
+    const cableBar = document.getElementById("cableBar");
+    cableBar.style.width = `${cRatio * 100}%`;
+    cableBar.style.background = cRatio > 0.85 ? "#ef4444" : "#f59e0b";
+
+    document.getElementById("capTxt").textContent = `${Math.round(state.p1.cap)}%`;
+    document.getElementById("capBar").style.width = `${(state.p1.cap / state.p1.maxCap) * 100}%`;
+
+    document.getElementById("enHpTxt").textContent = `${state.en.hp}`;
+    document.getElementById("enHpBar").style.width = `${(state.en.hp / state.en.maxHp) * 100}%`;
+  }
+
+  let lastTime = performance.now();
+  let fpsAccum = 0, fpsFrames = 0;
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    updateSimulation(dt);
+
+    const skyTop = state.flash > 0 ? [255, 245, 210] : [26, 36, 54];
+    const skyBot = state.flash > 0 ? [255, 210, 140] : [64, 78, 98];
+    clearBuffers(skyTop, skyBot);
+
+    const cam = buildCamera();
+    drawGroundAndGrid(cam);
+    drawBuildingsAndMicros(cam);
+    drawPowerCar(state.p1Car, [56, 189, 248], cam);
+    drawPowerCar(state.enCar, [239, 68, 68], cam);
+
+    const cDist = dist2D(state.p1.pos, state.p1Car.pos);
+    drawCable(state.p1Car.pos, state.p1.pos, cam, cDist > MAX_CABLE_LEN * 0.85);
+    drawCable(state.enCar.pos, state.en.pos, cam, dist2D(state.en.pos, state.enCar.pos) > MAX_CABLE_LEN * 0.85);
+
+    drawHumanoidGiant(state.p1, cam, state.animTime);
+    drawHumanoidGiant(state.en, cam, state.animTime);
+    drawEffects(cam);
+
+    ctx.putImageData(imgData, 0, 0);
+    syncHUD();
+
+    fpsAccum += dt;
+    fpsFrames++;
+    if (fpsAccum >= 0.5) {
+      document.getElementById("fpsBadge").textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+      fpsAccum = 0;
+      fpsFrames = 0;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
