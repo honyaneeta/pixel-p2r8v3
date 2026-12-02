@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SDF Humanoid Modeler</title>
+<style>
+  :root {
+    --bg: #16181d;
+    --panel: #1f2229;
+    --border: #2e323c;
+    --text: #e2e6ed;
+    --muted: #8b92a0;
+    --accent: #4f8ff7;
+    --accent-hover: #3b7be3;
+    --danger: #e05252;
+    --folder: #e5a93c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; font-size: 13px; }
+  
+  /* Layout */
+  #sidebar-left { width: 290px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  #viewport { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; background: radial-gradient(circle at center, #252830 0%, #14161a 100%); }
+  #viewport canvas { display: block; touch-action: none; }
+  #sidebar-right { width: 310px; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+
+  /* Mobile Tab Bar (hidden on desktop) */
+  #mobile-tabs { display: none; background: #1a1c22; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .tab-btn { flex: 1; padding: 10px 6px; background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); font-weight: 600; font-size: 12px; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(79, 143, 247, 0.08); }
+
+  @media (max-width: 768px) {
+    body { flex-direction: column; height: 100dvh; overflow: hidden; }
+    #viewport { order: -2; width: 100%; height: 42dvh; min-height: 210px; flex: none; }
+    #mobile-tabs { order: -1; display: flex; }
+    #sidebar-left, #sidebar-right {
+      width: 100%; flex: 1; min-height: 0; border-right: none; border-left: none; overflow-y: auto; display: none;
+    }
+    #sidebar-left.mobile-active, #sidebar-right.mobile-active { display: flex; }
+    #tree-list { flex: none; max-height: none; overflow-y: visible; }
+    #sidebar-right.tab-props #export-section { display: none; }
+    #sidebar-right.tab-export #props-header,
+    #sidebar-right.tab-export #props-container { display: none; }
+  }
+
+  .panel-header { padding: 12px 14px; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #1a1c22; }
+  .panel-section { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
+
+  /* Buttons */
+  button { background: #2a2e38; color: var(--text); border: 1px solid var(--border); padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: 0.15s; }
+  button:hover { background: #343946; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { background: rgba(224, 82, 82, 0.15); border-color: var(--danger); color: #ff7b7b; }
+  button.danger:hover { background: var(--danger); color: #fff; }
+  button.folder-btn { border-color: rgba(229, 169, 60, 0.45); color: #ffd479; }
+  button.folder-btn:hover { background: rgba(229, 169, 60, 0.16); }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  /* Hierarchy Tree */
+  #tree-list { flex: 1; overflow-y: auto; padding: 8px; }
+  .tree-folder { margin-bottom: 6px; border-radius: 5px; background: #22262f; border: 1px solid #2e3340; overflow: hidden; }
+  .tree-folder-header { padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; background: #272b36; gap: 6px; }
+  .tree-folder-header:hover { background: #2f3441; }
+  .tree-folder.selected > .tree-folder-header { border-left: 3px solid var(--folder); background: rgba(229, 169, 60, 0.12); }
+  .tree-folder-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; min-width: 0; flex: 1; }
+  .tree-folder-title span.name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-toggle { background: transparent; border: none; color: var(--muted); padding: 0 2px; font-size: 11px; }
+  .tree-children { padding: 4px 6px 6px 14px; display: flex; flex-direction: column; gap: 3px; background: #1c1f27; }
+  .tree-children.collapsed { display: none; }
+
+  .prim-item { padding: 7px 9px; border-radius: 4px; background: #252831; border: 1px solid transparent; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .prim-item:hover { background: #2c303b; }
+  .prim-item.selected { border-color: var(--accent); background: rgba(79, 143, 247, 0.14); }
+  .prim-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .prim-badge { font-size: 10px; padding: 2px 5px; border-radius: 3px; background: #333844; color: var(--muted); flex-shrink: 0; }
+  .prim-badge.sub { background: rgba(224, 82, 82, 0.22); color: #ff9494; }
+  .prim-badge.intersect { background: rgba(79, 209, 148, 0.2); color: #7ef2ba; }
+
+  /* Controls */
+  .prop-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  .prop-row label { color: var(--muted); font-size: 12px; min-width: 78px; }
+  .prop-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .prop-row input[type="number"], .prop-row select, .prop-row input[type="text"] {
+    background: #14161a; border: 1px solid var(--border); color: var(--text); padding: 4px 6px; border-radius: 4px; font-size: 12px;
+  }
+  .prop-row select, .prop-row input[type="text"] { width: 100%; flex: 1; }
+  .val-disp { font-family: monospace; font-size: 11px; color: var(--muted); width: 38px; text-align: right; }
+  .hint-box { font-size: 11px; color: var(--muted); background: #171a20; border: 1px solid var(--border); border-radius: 4px; padding: 7px 9px; margin-bottom: 10px; line-height: 1.45; }
+
+  /* Overlay HUD */
+  #hud { position: absolute; top: 12px; left: 12px; pointer-events: none; background: rgba(22, 24, 29, 0.75); backdrop-filter: blur(4px); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); font-size: 11px; color: var(--muted); line-height: 1.5; }
+  #hud strong { color: var(--text); }
+  #toolbar { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; }
+  #status-bar { position: absolute; bottom: 12px; left: 12px; background: rgba(22, 24, 29, 0.8); padding: 5px 10px; border-radius: 4px; font-size: 11px; color: var(--muted); border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+  <!-- Left Sidebar: Folder Hierarchy & Primitives -->
+  <div id="sidebar-left" class="mobile-active">
+    <div class="panel-header">
+      <span>パーツ構成 (フォルダ)</span>
+      <button class="primary" onclick="loadHumanPreset()">人型リセット</button>
+    </div>
+    <div class="panel-section">
+      <div class="section-title">追加</div>
+      <div style="margin-bottom: 6px;">
+        <button class="folder-btn" style="width: 100%;" onclick="addFolder()">+ 新規パーツ(フォルダ)</button>
+      </div>
+      <div class="btn-grid">
+        <button onclick="addPrimitiveToActive('sphere')">+ 球</button>
+        <button onclick="addPrimitiveToActive('capsule')">+ カプセル</button>
+        <button onclick="addPrimitiveToActive('box')">+ 直方体</button>
+        <button onclick="addPrimitiveToActive('ellipsoid')">+ 楕円体</button>
+        <button onclick="addPrimitiveToActive('cone')">+ 円錐</button>
+      </div>
+    </div>
+    <div id="tree-list"></div>
+    <div class="panel-section">
+      <div class="section-title">ボリューム設定</div>
+      <div class="prop-row">
+        <label>解像度</label>
+        <select id="vol-res" onchange="changeResolution(this.value)">
+          <option value="36">低 (36³) - 高速</option>
+          <option value="48" selected>中 (48³) - 標準</option>
+          <option value="64">高 (64³) - 精細</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Center: 3D Viewport -->
+  <div id="viewport">
+    <div id="hud">
+      <strong>SDF Volume Modeler</strong><br>
+      左ドラッグ: 回転 / 右ドラッグ: 移動 / ホイール: ズーム
+    </div>
+    <div id="toolbar">
+      <button onclick="toggleWireframe()">ワイヤーフレーム</button>
+      <button onclick="toggleFlatShading()">フラット/スムース</button>
+    </div>
+    <div id="status-bar">Ready</div>
+  </div>
+
+  <!-- Mobile Tab Bar -->
+  <div id="mobile-tabs">
+    <button class="tab-btn active" onclick="switchMobileTab('prims', this)">パーツ構成</button>
+    <button class="tab-btn" onclick="switchMobileTab('props', this)">プロパティ</button>
+    <button class="tab-btn" onclick="switchMobileTab('export', this)">出力・保存</button>
+  </div>
+
+  <!-- Right Sidebar: Properties & Export -->
+  <div id="sidebar-right" class="tab-props">
+    <div id="props-header" class="panel-header">
+      <span>プロパティ</span>
+      <button class="danger" onclick="deleteSelected()">削除</button>
+    </div>
+    
+    <div id="props-container" class="panel-section">
+      <div style="color: var(--muted); text-align: center; padding: 20px 0;">フォルダまたはプリミティブを選択してください</div>
+    </div>
+
+    <div id="export-section" class="panel-section">
+      <div class="section-title">モデルデータ出力 (Export)</div>
+      <div class="btn-grid" style="margin-bottom: 8px;">
+        <button class="primary" onclick="exportOBJ()">OBJ 出力 (.obj)</button>
+        <button class="primary" onclick="exportSTL()">STL 出力 (.stl)</button>
+      </div>
+      <div class="section-title" style="margin-top: 12px;">プロジェクト保存 / 読込</div>
+      <div class="btn-grid">
+        <button onclick="exportJSON()">JSON 保存</button>
+        <button onclick="document.getElementById('json-input').click()">JSON 読込</button>
+        <input type="file" id="json-input" accept=".json" style="display:none" onchange="importJSON(event)">
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    // ==========================================
+    // 1. Data & State (Folder -> Primitives)
+    // ==========================================
+    // folders: [{ id, name, collapsed, op, smooth, mirrorX, x, y, z, rx, ry, rz, children: [prim, ...] }]
+    let folders = [];
+    let activeFolderId = null;
+    let selection = { kind: 'folder', id: null }; // kind: 'folder' | 'prim'
+    let nextId = 1;
+
+    let gridRes = 48;
+    const bounds = { minX: -1.3, maxX: 1.3, minY: -1.7, maxY: 1.7, minZ: -1.3, maxZ: 1.3 };
+    let currentMeshData = { vertices: [], indices: [], normals: [] };
+
+    function findFolderById(fid) {
+      return folders.find(f => f.id === fid) || null;
+    }
+
+    function findPrimAndParent(pid) {
+      for (const f of folders) {
+        const idx = f.children.findIndex(p => p.id === pid);
+        if (idx !== -1) return { prim: f.children[idx], folder: f, index: idx };
+      }
+      return null;
+    }
+
+    function getSelectedFolder() {
+      if (selection.kind === 'folder') return findFolderById(selection.id);
+      if (selection.kind === 'prim') {
+        const found = findPrimAndParent(selection.id);
+        return found ? found.folder : null;
+      }
+      return null;
+    }
+
+    function getSelectedPrim() {
+      if (selection.kind !== 'prim') return null;
+      const found = findPrimAndParent(selection.id);
+      return found ? found.prim : null;
+    }
+
+    // ==========================================
+    // 2. Three.js Setup
+    // ==========================================
+    const viewport = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, viewport.clientWidth / viewport.clientHeight, 0.1, 100);
+    camera.position.set(2.5, 1.2, 3.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+
+    const ambLight = new THREE.AmbientLight(0xffffff, 0.45);
+    scene.add(ambLight);
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
+    dirLight1.position.set(3, 5, 4);
+    scene.add(dirLight1);
+    const dirLight2 = new THREE.DirectionalLight(0x88aaff, 0.4);
+    dirLight2.position.set(-4, -2, -3);
+    scene.add(dirLight2);
+
+    const gridHelper = new THREE.GridHelper(3, 12, 0x444a58, 0x282c34);
+    gridHelper.position.y = -1.6;
+    scene.add(gridHelper);
+
+    let isWireframe = false;
+    let isFlat = false;
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xd8dee9,
+      roughness: 0.45,
+      metalness: 0.05,
+      wireframe: isWireframe,
+      flatShading: isFlat,
+      side: THREE.DoubleSide
+    });
+    const meshGeometry = new THREE.BufferGeometry();
+    const modelMesh = new THREE.Mesh(meshGeometry, material);
+    modelMesh.frustumCulled = false;
+    scene.add(modelMesh);
+
+    // Selection AABB Helper Group
+    const aabbGroup = new THREE.Group();
+    scene.add(aabbGroup);
+
+    function applyTransformToPoint(px, py, pz, tx, ty, tz, rx, ry, rz) {
+      let x = px, y = py, z = pz;
+      if (rx !== 0 || ry !== 0 || rz !== 0) {
+        const cx = Math.cos(rx), sx = Math.sin(rx);
+        const cy = Math.cos(ry), sy = Math.sin(ry);
+        const cz = Math.cos(rz), sz = Math.sin(rz);
+        // X
+        let ny = y * cx - z * sx;
+        let nz = y * sx + z * cx;
+        y = ny; z = nz;
+        // Y
+        let nx = x * cy + z * sy;
+        nz = -x * sy + z * cy;
+        x = nx; z = nz;
+        // Z
+        nx = x * cz - y * sz;
+        ny = x * sz + y * cz;
+        x = nx; y = ny;
+      }
+      return [x + tx, y + ty, z + tz];
+    }
+
+    function computeBoxFromLocalHalfExtents(hx, hy, hz, tx, ty, tz, rx, ry, rz) {
+      const box = new THREE.Box3();
+      for (let ix = -1; ix <= 1; ix += 2) {
+        for (let iy = -1; iy <= 1; iy += 2) {
+          for (let iz = -1; iz <= 1; iz += 2) {
+            const [wx, wy, wz] = applyTransformToPoint(ix * hx, iy * hy, iz * hz, tx, ty, tz, rx, ry, rz);
+            box.expandByPoint(new THREE.Vector3(wx, wy, wz));
+          }
+        }
+      }
+      return box;
+    }
+
+    function computePrimWorldBox(p, f, mirror) {
+      let hx = p.sx, hy = p.sy, hz = p.sz;
+      if (p.type === 'sphere') { hy = p.sx; hz = p.sx; }
+      else if (p.type === 'capsule') {
+        const rTop = (typeof p.rTop === 'number') ? p.rTop : p.sx;
+        const maxR = Math.max(p.sx, rTop);
+        hx = maxR; hy = p.sy + maxR; hz = maxR;
+      }
+      else if (p.type === 'cone') { const maxR = Math.max(p.sx, p.sz); hx = maxR; hy = p.sy; hz = maxR; }
+
+      // Primitive in folder local space
+      const [fx, fy, fz] = applyTransformToPoint(p.x, p.y, p.z, 0, 0, 0, p.rx, p.ry, p.rz);
+      const mSign = mirror ? -1 : 1;
+      const fRx = mirror ? p.rx : p.rx;
+      const fRy = mirror ? -p.ry : p.ry;
+      const fRz = mirror ? -p.rz : p.rz;
+
+      const worldX = mSign * (f.x + fx);
+      const worldY = f.y + fy;
+      const worldZ = f.z + fz;
+      const wRx = f.rx + fRx;
+      const wRy = mSign * (f.ry + fRy);
+      const wRz = mSign * (f.rz + fRz);
+
+      return computeBoxFromLocalHalfExtents(hx, hy, hz, worldX, worldY, worldZ, wRx, wRy, wRz);
+    }
+
+    function updateAABB() {
+      while (aabbGroup.children.length > 0) {
+        const child = aabbGroup.children[0];
+        aabbGroup.remove(child);
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      }
+
+      if (selection.kind === 'prim') {
+        const found = findPrimAndParent(selection.id);
+        if (!found) return;
+        const { prim: p, folder: f } = found;
+        aabbGroup.add(new THREE.Box3Helper(computePrimWorldBox(p, f, false), 0x00e5ff));
+        if (f.mirrorX && f.x !== 0) {
+          aabbGroup.add(new THREE.Box3Helper(computePrimWorldBox(p, f, true), 0x00aacc));
+        }
+      } else if (selection.kind === 'folder') {
+        const f = findFolderById(selection.id);
+        if (!f || f.children.length === 0) return;
+        const totalBox = new THREE.Box3();
+        const mirrorBox = new THREE.Box3();
+        let hasAny = false;
+        for (const p of f.children) {
+          if (p.op === 'sub') continue;
+          totalBox.union(computePrimWorldBox(p, f, false));
+          if (f.mirrorX && f.x !== 0) {
+            mirrorBox.union(computePrimWorldBox(p, f, true));
+          }
+          hasAny = true;
+        }
+        if (hasAny && !totalBox.isEmpty()) {
+          aabbGroup.add(new THREE.Box3Helper(totalBox, 0xffc857));
+          if (f.mirrorX && f.x !== 0 && !mirrorBox.isEmpty()) {
+            aabbGroup.add(new THREE.Box3Helper(mirrorBox, 0xd49b27));
+          }
+        }
+      }
+    }
+
+    function handleResize() {
+      const w = viewport.clientWidth;
+      const h = viewport.clientHeight;
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+    }
+    window.addEventListener('resize', handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(handleResize).observe(viewport);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    function toggleWireframe() {
+      isWireframe = !isWireframe;
+      material.wireframe = isWireframe;
+    }
+    function toggleFlatShading() {
+      isFlat = !isFlat;
+      material.flatShading = isFlat;
+      material.needsUpdate = true;
+    }
+
+    // ==========================================
+    // 3. SDF Math & Boolean CSG (Union / Sub / AND)
+    // ==========================================
+    function smin(a, b, k) {
+      if (k <= 0.0001) return Math.min(a, b);
+      const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+      return Math.min(a, b) - h * h * k * 0.25;
+    }
+
+    function smax(a, b, k) {
+      if (k <= 0.0001) return Math.max(a, b);
+      const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+      return Math.max(a, b) + h * h * k * 0.25;
+    }
+
+    function combineOp(acc, d, op, smooth) {
+      if (op === 'union') return Math.min(acc, d);
+      if (op === 'smooth') return smin(acc, d, smooth);
+      if (op === 'sub') return Math.max(acc, -d);
+      if (op === 'intersect') return smooth > 0.0001 ? smax(acc, d, smooth) : Math.max(acc, d);
+      return Math.min(acc, d);
+    }
+
+    function sdSphere(px, py, pz, r) {
+      return Math.sqrt(px*px + py*py + pz*pz) - r;
+    }
+
+    function sdBox(px, py, pz, bx, by, bz) {
+      const dx = Math.abs(px) - bx;
+      const dy = Math.abs(py) - by;
+      const dz = Math.abs(pz) - bz;
+      const out = Math.sqrt(Math.max(dx,0)**2 + Math.max(dy,0)**2 + Math.max(dz,0)**2);
+      const ins = Math.min(Math.max(dx, Math.max(dy, dz)), 0.0);
+      return out + ins;
+    }
+
+    function sdTaperedCapsule(px, py, pz, h, rBottom, rTop) {
+      // Segment along Y from (0, -h, 0) to (0, +h, 0)
+      const len = Math.max(2 * h, 1e-5);
+      const t = Math.max(0, Math.min(1, (py + h) / len));
+      const sy = -h + t * len;
+      const dx = px;
+      const dy = py - sy;
+      const dz = pz;
+      const distToAxis = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const rAtT = rBottom + (rTop - rBottom) * t;
+      return distToAxis - rAtT;
+    }
+
+    function sdCapsule(px, py, pz, h, r) {
+      const clampedY = Math.max(-h, Math.min(h, py));
+      const dy = py - clampedY;
+      return Math.sqrt(px*px + dy*dy + pz*pz) - r;
+    }
+
+    function sdCone(px, py, pz, h, rBottom, rTop) {
+      // y in [-h, +h], radius linearly interpolates from rBottom at -h to rTop at +h
+      const t = Math.max(0, Math.min(1, (py + h) / Math.max(2 * h, 1e-5)));
+      const rAtY = rBottom + (rTop - rBottom) * t;
+      const radial = Math.sqrt(px * px + pz * pz) - rAtY;
+      const dy = Math.abs(py) - h;
+      const out = Math.sqrt(Math.max(radial, 0) ** 2 + Math.max(dy, 0) ** 2);
+      const ins = Math.min(Math.max(radial, dy), 0.0);
+      return out + ins;
+    }
+
+    function sdEllipsoid(px, py, pz, rx, ry, rz) {
+      const k0 = Math.sqrt((px/rx)**2 + (py/ry)**2 + (pz/rz)**2);
+      const k1 = Math.sqrt((px/(rx*rx))**2 + (py/(ry*ry))**2 + (pz/(rz*rz))**2);
+      return k0 < 0.0001 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1.0) / k1;
+    }
+
+    function inverseTransform(x, y, z, tx, ty, tz, rx, ry, rz) {
+      let lx = x - tx;
+      let ly = y - ty;
+      let lz = z - tz;
+      if (rx !== 0 || ry !== 0 || rz !== 0) {
+        const cx = Math.cos(-rx), sx = Math.sin(-rx);
+        const cy = Math.cos(-ry), sy = Math.sin(-ry);
+        const cz = Math.cos(-rz), sz = Math.sin(-rz);
+        let nx = lx * cz - ly * sz;
+        let ny = lx * sz + ly * cz;
+        lx = nx; ly = ny;
+        nx = lx * cy + lz * sy;
+        let nz = -lx * sy + lz * cy;
+        lx = nx; lz = nz;
+        ny = ly * cx - lz * sx;
+        nz = ly * sx + lz * cx;
+        ly = ny; lz = nz;
+      }
+      return [lx, ly, lz];
+    }
+
+    function evalPrimLocal(p, lx, ly, lz) {
+      const [px, py, pz] = inverseTransform(lx, ly, lz, p.x, p.y, p.z, p.rx, p.ry, p.rz);
+      if (p.type === 'sphere') return sdSphere(px, py, pz, p.sx);
+      if (p.type === 'box') return sdBox(px, py, pz, p.sx, p.sy, p.sz);
+      if (p.type === 'capsule') {
+        const rBot = p.sx;
+        const rTop = (typeof p.rTop === 'number') ? p.rTop : p.sx;
+        return Math.abs(rBot - rTop) < 1e-5
+          ? sdCapsule(px, py, pz, p.sy, rBot)
+          : sdTaperedCapsule(px, py, pz, p.sy, rBot, rTop);
+      }
+      if (p.type === 'ellipsoid') return sdEllipsoid(px, py, pz, p.sx, p.sy, p.sz);
+      if (p.type === 'cone') return sdCone(px, py, pz, p.sy, p.sx, p.sz);
+      return 1e5;
+    }
+
+    function evalFolderInWorld(f, x, y, z, mirror) {
+      if (!f.children || f.children.length === 0) return 1e5;
+      const mSign = mirror ? -1 : 1;
+      const fx = mSign * f.x;
+      const fy = f.y;
+      const fz = f.z;
+      const fRx = f.rx;
+      const fRy = mSign * f.ry;
+      const fRz = mSign * f.rz;
+
+      const [lx, ly, lz] = inverseTransform(x, y, z, fx, fy, fz, fRx, fRy, fRz);
+
+      let d = 1e5;
+      for (let i = 0; i < f.children.length; i++) {
+        const p = f.children[i];
+        const dp = evalPrimLocal(p, lx, ly, lz);
+        if (i === 0) {
+          d = dp;
+        } else {
+          d = combineOp(d, dp, p.op, p.smooth);
+        }
+      }
+      return d;
+    }
+
+    function evalSceneSDF(x, y, z) {
+      let sceneDist = 1e5;
+      let hasAny = false;
+
+      for (let i = 0; i < folders.length; i++) {
+        const f = folders[i];
+        if (!f.children || f.children.length === 0) continue;
+
+        let df = evalFolderInWorld(f, x, y, z, false);
+        if (f.mirrorX && f.x !== 0) {
+          df = Math.min(df, evalFolderInWorld(f, x, y, z, true));
+        }
+
+        if (!hasAny) {
+          sceneDist = df;
+          hasAny = true;
+        } else {
+          sceneDist = combineOp(sceneDist, df, f.op, f.smooth);
+        }
+      }
+      return hasAny ? sceneDist : 1e5;
+    }
+
+    // ==========================================
+    // 4. Surface Nets Implementation
+    // ==========================================
+    function updateVolumeAndMesh() {
+      const t0 = performance.now();
+      const nx = gridRes, ny = Math.floor(gridRes * 1.3), nz = gridRes;
+      const dx = (bounds.maxX - bounds.minX) / (nx - 1);
+      const dy = (bounds.maxY - bounds.minY) / (ny - 1);
+      const dz = (bounds.maxZ - bounds.minZ) / (nz - 1);
+
+      const field = new Float32Array(nx * ny * nz);
+      for (let z = 0; z < nz; z++) {
+        const wz = bounds.minZ + z * dz;
+        for (let y = 0; y < ny; y++) {
+          const wy = bounds.minY + y * dy;
+          const rowOffset = (z * ny + y) * nx;
+          for (let x = 0; x < nx; x++) {
+            const wx = bounds.minX + x * dx;
+            field[rowOffset + x] = evalSceneSDF(wx, wy, wz);
+          }
+        }
+      }
+
+      const vertIndices = new Int32Array(nx * ny * nz).fill(-1);
+      const vertices = [];
+      const indices = [];
+
+      const cubeEdges = [
+        [0,1],[1,3],[3,2],[2,0],
+        [4,5],[5,7],[7,6],[6,4],
+        [0,4],[1,5],[2,6],[3,7]
+      ];
+
+      for (let z = 0; z < nz - 1; z++) {
+        for (let y = 0; y < ny - 1; y++) {
+          for (let x = 0; x < nx - 1; x++) {
+            const c = [
+              field[(z * ny + y) * nx + x],
+              field[(z * ny + y) * nx + (x + 1)],
+              field[(z * ny + (y + 1)) * nx + x],
+              field[(z * ny + (y + 1)) * nx + (x + 1)],
+              field[((z + 1) * ny + y) * nx + x],
+              field[((z + 1) * ny + y) * nx + (x + 1)],
+              field[((z + 1) * ny + (y + 1)) * nx + x],
+              field[((z + 1) * ny + (y + 1)) * nx + (x + 1)]
+            ];
+
+            let mask = 0;
+            for (let i = 0; i < 8; i++) if (c[i] < 0) mask |= (1 << i);
+            if (mask === 0 || mask === 255) continue;
+
+            let vx = 0, vy = 0, vz = 0, count = 0;
+            for (let e = 0; e < 12; e++) {
+              const a = cubeEdges[e][0], b = cubeEdges[e][1];
+              if ((c[a] < 0) !== (c[b] < 0)) {
+                const t = c[a] / (c[a] - c[b]);
+                const ax = a & 1, ay = (a >> 1) & 1, az = (a >> 2) & 1;
+                const bx = b & 1, by = (b >> 1) & 1, bz = (b >> 2) & 1;
+                vx += ax + t * (bx - ax);
+                vy += ay + t * (by - ay);
+                vz += az + t * (bz - az);
+                count++;
+              }
+            }
+            vx = bounds.minX + (x + vx / count) * dx;
+            vy = bounds.minY + (y + vy / count) * dy;
+            vz = bounds.minZ + (z + vz / count) * dz;
+
+            const idx = vertices.length / 3;
+            vertices.push(vx, vy, vz);
+            vertIndices[(z * ny + y) * nx + x] = idx;
+          }
+        }
+      }
+
+      const addQuad = (v0, v1, v2, v3, flip) => {
+        if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0) return;
+        if (flip) {
+          indices.push(v0, v2, v1, v0, v3, v2);
+        } else {
+          indices.push(v0, v1, v2, v0, v2, v3);
+        }
+      };
+
+      for (let z = 1; z < nz - 1; z++) {
+        for (let y = 1; y < ny - 1; y++) {
+          for (let x = 1; x < nx - 1; x++) {
+            const c0 = field[(z * ny + y) * nx + x] < 0;
+            if (c0 !== (field[(z * ny + y) * nx + (x + 1)] < 0)) {
+              const v0 = vertIndices[(z * ny + y) * nx + x];
+              const v1 = vertIndices[(z * ny + (y - 1)) * nx + x];
+              const v2 = vertIndices[((z - 1) * ny + (y - 1)) * nx + x];
+              const v3 = vertIndices[((z - 1) * ny + y) * nx + x];
+              addQuad(v0, v1, v2, v3, !c0);
+            }
+            if (c0 !== (field[(z * ny + (y + 1)) * nx + x] < 0)) {
+              const v0 = vertIndices[(z * ny + y) * nx + x];
+              const v1 = vertIndices[((z - 1) * ny + y) * nx + x];
+              const v2 = vertIndices[((z - 1) * ny + y) * nx + (x - 1)];
+              const v3 = vertIndices[(z * ny + y) * nx + (x - 1)];
+              addQuad(v0, v1, v2, v3, !c0);
+            }
+            if (c0 !== (field[((z + 1) * ny + y) * nx + x] < 0)) {
+              const v0 = vertIndices[(z * ny + y) * nx + x];
+              const v1 = vertIndices[(z * ny + y) * nx + (x - 1)];
+              const v2 = vertIndices[(z * ny + (y - 1)) * nx + (x - 1)];
+              const v3 = vertIndices[(z * ny + (y - 1)) * nx + x];
+              addQuad(v0, v1, v2, v3, !c0);
+            }
+          }
+        }
+      }
+
+      const normals = new Float32Array(vertices.length);
+      const eps = 0.008;
+      for (let i = 0; i < vertices.length; i += 3) {
+        const vx = vertices[i], vy = vertices[i+1], vz = vertices[i+2];
+        const gx = evalSceneSDF(vx + eps, vy, vz) - evalSceneSDF(vx - eps, vy, vz);
+        const gy = evalSceneSDF(vx, vy + eps, vz) - evalSceneSDF(vx, vy - eps, vz);
+        const gz = evalSceneSDF(vx, vy, vz + eps) - evalSceneSDF(vx, vy, vz - eps);
+        const len = Math.sqrt(gx*gx + gy*gy + gz*gz);
+        if (len > 1e-6) {
+          normals[i] = gx / len;
+          normals[i+1] = gy / len;
+          normals[i+2] = gz / len;
+        } else {
+          normals[i] = 0; normals[i+1] = 1; normals[i+2] = 0;
+        }
+      }
+
+      const posAttr = new THREE.Float32BufferAttribute(vertices, 3);
+      const normAttr = new THREE.Float32BufferAttribute(normals, 3);
+      meshGeometry.setAttribute('position', posAttr);
+      meshGeometry.setAttribute('normal', normAttr);
+      meshGeometry.setIndex(indices);
+      meshGeometry.computeBoundingBox();
+      meshGeometry.computeBoundingSphere();
+
+      currentMeshData = {
+        vertices: vertices,
+        indices: indices,
+        normals: normals
+      };
+
+      updateAABB();
+
+      const t1 = performance.now();
+      document.getElementById('status-bar').textContent =
+        `Voxels: ${nx}x${ny}x${nz} | Verts: ${vertices.length / 3} | Tris: ${indices.length / 3} | ${(t1 - t0).toFixed(1)} ms`;
+    }
+
+    // ==========================================
+    // 5. Folder & Primitive Management
+    // ==========================================
+    function addFolder() {
+      const f = {
+        id: nextId++,
+        name: `Part_${nextId - 1}`,
+        collapsed: false,
+        op: 'smooth',
+        smooth: 0.08,
+        mirrorX: false,
+        x: 0, y: 0.4, z: 0,
+        rx: 0, ry: 0, rz: 0,
+        children: []
+      };
+      const basePrim = {
+        id: nextId++,
+        name: `shape_${nextId - 1}`,
+        type: 'ellipsoid',
+        op: 'smooth',
+        smooth: 0.06,
+        x: 0, y: 0, z: 0,
+        sx: 0.16, sy: 0.16, sz: 0.16,
+        rx: 0, ry: 0, rz: 0
+      };
+      f.children.push(basePrim);
+      folders.push(f);
+      activeFolderId = f.id;
+      selection = { kind: 'folder', id: f.id };
+      renderTree();
+      renderProps();
+      updateVolumeAndMesh();
+    }
+
+    function addPrimitiveToActive(type) {
+      let targetFolder = findFolderById(activeFolderId) || getSelectedFolder() || folders[0];
+      if (!targetFolder) {
+        addFolder();
+        return;
+      }
+      targetFolder.collapsed = false;
+      const p = {
+        id: nextId++,
+        name: `${type}_${nextId - 1}`,
+        type: type,
+        op: 'smooth',
+        smooth: 0.06,
+        x: 0, y: 0, z: 0,
+        sx: type === 'capsule' ? 0.08 : (type === 'cone' ? 0.18 : 0.14),
+        sy: type === 'capsule' ? 0.14 : (type === 'cone' ? 0.18 : 0.14),
+        sz: type === 'cone' ? 0.02 : 0.14,
+        rTop: type === 'capsule' ? 0.08 : 0.14,
+        rx: 0, ry: 0, rz: 0
+      };
+      targetFolder.children.push(p);
+      activeFolderId = targetFolder.id;
+      selection = { kind: 'prim', id: p.id };
+      renderTree();
+      renderProps();
+      updateVolumeAndMesh();
+    }
+
+    function deleteSelected() {
+      if (selection.kind === 'prim') {
+        const found = findPrimAndParent(selection.id);
+        if (!found) return;
+        found.folder.children.splice(found.index, 1);
+        if (found.folder.children.length > 0) {
+          const nextPrim = found.folder.children[Math.max(0, found.index - 1)];
+          selection = { kind: 'prim', id: nextPrim.id };
+        } else {
+          selection = { kind: 'folder', id: found.folder.id };
+        }
+      } else if (selection.kind === 'folder') {
+        const idx = folders.findIndex(f => f.id === selection.id);
+        if (idx === -1) return;
+        folders.splice(idx, 1);
+        if (folders.length > 0) {
+          const nextF = folders[Math.max(0, idx - 1)];
+          activeFolderId = nextF.id;
+          selection = { kind: 'folder', id: nextF.id };
+        } else {
+          activeFolderId = null;
+          selection = { kind: 'folder', id: null };
+        }
+      }
+      renderTree();
+      renderProps();
+      updateVolumeAndMesh();
+    }
+
+    function selectFolder(fid) {
+      activeFolderId = fid;
+      selection = { kind: 'folder', id: fid };
+      renderTree();
+      renderProps();
+      updateAABB();
+    }
+
+    function selectPrim(pid) {
+      const found = findPrimAndParent(pid);
+      if (!found) return;
+      activeFolderId = found.folder.id;
+      selection = { kind: 'prim', id: pid };
+      renderTree();
+      renderProps();
+      updateAABB();
+    }
+
+    function toggleFolderCollapse(ev, fid) {
+      ev.stopPropagation();
+      const f = findFolderById(fid);
+      if (!f) return;
+      f.collapsed = !f.collapsed;
+      renderTree();
+    }
+
+    function opLabelShort(op) {
+      if (op === 'sub') return 'SUB(-)';
+      if (op === 'intersect') return 'AND(∩)';
+      if (op === 'union') return 'ADD(∪)';
+      return 'SMTH';
+    }
+
+    function renderTree() {
+      const list = document.getElementById('tree-list');
+      list.innerHTML = '';
+
+      folders.forEach(f => {
+        const fDiv = document.createElement('div');
+        const isFolderSelected = selection.kind === 'folder' && selection.id === f.id;
+        const isActiveGroup = activeFolderId === f.id;
+        fDiv.className = 'tree-folder' + (isFolderSelected ? ' selected' : '');
+
+        const header = document.createElement('div');
+        header.className = 'tree-folder-header';
+        header.onclick = () => selectFolder(f.id);
+        header.innerHTML = `
+          <div class="tree-folder-title">
+            <button class="tree-toggle" onclick="toggleFolderCollapse(event, ${f.id})">${f.collapsed ? '▶' : '▼'}</button>
+            <span>📁</span>
+            <span class="name-text">${f.name}</span>
+          </div>
+          <span class="prim-badge">${opLabelShort(f.op)}${f.mirrorX ? ' | M' : ''} (${f.children.length})</span>
+        `;
+
+        const childrenBox = document.createElement('div');
+        childrenBox.className = 'tree-children' + (f.collapsed ? ' collapsed' : '');
+
+        f.children.forEach((p, pIdx) => {
+          const pDiv = document.createElement('div');
+          const isPrimSelected = selection.kind === 'prim' && selection.id === p.id;
+          pDiv.className = 'prim-item' + (isPrimSelected ? ' selected' : '');
+          pDiv.onclick = (e) => { e.stopPropagation(); selectPrim(p.id); };
+
+          const opText = pIdx === 0 ? 'BASE' : opLabelShort(p.op);
+          const badgeClass = pIdx > 0 && p.op === 'sub' ? 'prim-badge sub' : (pIdx > 0 && p.op === 'intersect' ? 'prim-badge intersect' : 'prim-badge');
+
+          pDiv.innerHTML = `
+            <span class="prim-name">${p.name} <span style="color:var(--muted);font-size:10px;">[${p.type}]</span></span>
+            <span class="${badgeClass}">${opText}</span>
+          `;
+          childrenBox.appendChild(pDiv);
+        });
+
+        fDiv.appendChild(header);
+        fDiv.appendChild(childrenBox);
+        list.appendChild(fDiv);
+      });
+    }
+
+    function updateFolderProp(key, val) {
+      const f = findFolderById(selection.id);
+      if (!f) return;
+      f[key] = val;
+      if (key === 'name' || key === 'op' || key === 'mirrorX') renderTree();
+      if (key === 'op') renderProps();
+      updateVolumeAndMesh();
+    }
+
+    function updatePrimProp(key, val) {
+      const found = findPrimAndParent(selection.id);
+      if (!found) return;
+      found.prim[key] = val;
+      if (key === 'name' || key === 'op' || key === 'type') renderTree();
+      if (key === 'type' || key === 'op') renderProps();
+      updateVolumeAndMesh();
+    }
+
+    function renderProps() {
+      const container = document.getElementById('props-container');
+
+      const sliderFolder = (label, key, min, max, step) => {
+        const f = findFolderById(selection.id);
+        return `
+          <div class="prop-row">
+            <label>${label}</label>
+            <input type="range" min="${min}" max="${max}" step="${step}" value="${f[key]}"
+              oninput="this.nextElementSibling.textContent=parseFloat(this.value).toFixed(2); updateFolderProp('${key}', parseFloat(this.value))">
+            <span class="val-disp">${f[key].toFixed(2)}</span>
+          </div>
+        `;
+      };
+
+      const sliderPrim = (label, key, min, max, step) => {
+        const found = findPrimAndParent(selection.id);
+        const p = found.prim;
+        return `
+          <div class="prop-row">
+            <label>${label}</label>
+            <input type="range" min="${min}" max="${max}" step="${step}" value="${p[key]}"
+              oninput="this.nextElementSibling.textContent=parseFloat(this.value).toFixed(2); updatePrimProp('${key}', parseFloat(this.value))">
+            <span class="val-disp">${p[key].toFixed(2)}</span>
+          </div>
+        `;
+      };
+
+      if (selection.kind === 'folder') {
+        const f = findFolderById(selection.id);
+        if (!f) {
+          container.innerHTML = '<div style="color: var(--muted); text-align: center; padding: 20px 0;">フォルダまたはプリミティブを選択してください</div>';
+          return;
+        }
+        container.innerHTML = `
+          <div class="hint-box">📁 <strong>パーツ(フォルダ)編集</strong>：フォルダ全体を移動・回転・結合できます。中の図形を編集するにはフォルダ内の要素をクリックしてください。</div>
+          <div class="prop-row">
+            <label>フォルダ名</label>
+            <input type="text" value="${f.name}" onchange="updateFolderProp('name', this.value)">
+          </div>
+          <div class="prop-row">
+            <label>全体演算</label>
+            <select onchange="updateFolderProp('op', this.value)">
+              <option value="smooth" ${f.op==='smooth'?'selected':''}>Smooth Union (滑らか結合)</option>
+              <option value="union" ${f.op==='union'?'selected':''}>Union (結合)</option>
+              <option value="sub" ${f.op==='sub'?'selected':''}>Subtract (減算 -)</option>
+              <option value="intersect" ${f.op==='intersect'?'selected':''}>Intersect (AND ∩)</option>
+            </select>
+          </div>
+          ${(f.op === 'smooth' || f.op === 'intersect') ? sliderFolder('滑らかさ', 'smooth', 0.0, 0.3, 0.01) : ''}
+          <div class="prop-row">
+            <label>左右対称 (X)</label>
+            <input type="checkbox" ${f.mirrorX ? 'checked' : ''} onchange="updateFolderProp('mirrorX', this.checked)">
+          </div>
+          <div class="section-title" style="margin-top:10px;">フォルダ位置 (Position)</div>
+          ${sliderFolder('X', 'x', -1.2, 1.2, 0.02)}
+          ${sliderFolder('Y', 'y', -1.5, 1.5, 0.02)}
+          ${sliderFolder('Z', 'z', -1.2, 1.2, 0.02)}
+          <div class="section-title" style="margin-top:10px;">フォルダ回転 (Rotation rad)</div>
+          ${sliderFolder('Rot X', 'rx', -3.14, 3.14, 0.05)}
+          ${sliderFolder('Rot Y', 'ry', -3.14, 3.14, 0.05)}
+          ${sliderFolder('Rot Z', 'rz', -3.14, 3.14, 0.05)}
+        `;
+        return;
+      }
+
+      if (selection.kind === 'prim') {
+        const found = findPrimAndParent(selection.id);
+        if (!found) return;
+        const { prim: p, folder: f, index: pIdx } = found;
+        container.innerHTML = `
+          <div class="hint-box">🔷 <strong>中身プリミティブ編集</strong>（所属: <strong>${f.name}</strong> フォルダ内ローカル座標）</div>
+          <div class="prop-row">
+            <label>名前</label>
+            <input type="text" value="${p.name}" onchange="updatePrimProp('name', this.value)">
+          </div>
+          <div class="prop-row">
+            <label>種類 (Type)</label>
+            <select onchange="updatePrimProp('type', this.value)">
+              <option value="sphere" ${p.type==='sphere'?'selected':''}>球 (Sphere)</option>
+              <option value="capsule" ${p.type==='capsule'?'selected':''}>カプセル (Capsule)</option>
+              <option value="ellipsoid" ${p.type==='ellipsoid'?'selected':''}>楕円体 (Ellipsoid)</option>
+              <option value="cone" ${p.type==='cone'?'selected':''}>円錐 (Cone)</option>
+              <option value="box" ${p.type==='box'?'selected':''}>直方体 (Box)</option>
+            </select>
+          </div>
+          ${pIdx === 0
+            ? `<div class="prop-row"><label>中身演算</label><span style="color:var(--muted);font-size:11px;">先頭要素 (BASE)</span></div>`
+            : `<div class="prop-row">
+                <label>中身演算</label>
+                <select onchange="updatePrimProp('op', this.value)">
+                  <option value="smooth" ${p.op==='smooth'?'selected':''}>Smooth Union (滑らか結合)</option>
+                  <option value="union" ${p.op==='union'?'selected':''}>Union (結合)</option>
+                  <option value="sub" ${p.op==='sub'?'selected':''}>Subtract (引く -)</option>
+                  <option value="intersect" ${p.op==='intersect'?'selected':''}>Intersect (AND ∩)</option>
+                </select>
+              </div>`
+          }
+          ${pIdx > 0 && (p.op === 'smooth' || p.op === 'intersect') ? sliderPrim('滑らかさ', 'smooth', 0.0, 0.3, 0.01) : ''}
+          <div class="section-title" style="margin-top:10px;">ローカル位置 (Local Pos)</div>
+          ${sliderPrim('X', 'x', -0.8, 0.8, 0.01)}
+          ${sliderPrim('Y', 'y', -0.8, 0.8, 0.01)}
+          ${sliderPrim('Z', 'z', -0.8, 0.8, 0.01)}
+          <div class="section-title" style="margin-top:10px;">サイズ (Scale / Radius)</div>
+          ${sliderPrim(p.type==='capsule'?'下端半径 R1':(p.type==='cone'?'底面半径 R1':'サイズ X'), 'sx', p.type==='cone'?0.0:0.02, 0.7, 0.01)}
+          ${p.type==='capsule' ? `
+            <div class="prop-row">
+              <label>上端半径 R2</label>
+              <input type="range" min="0.02" max="0.7" step="0.01" value="${typeof p.rTop === 'number' ? p.rTop : p.sx}"
+                oninput="this.nextElementSibling.textContent=parseFloat(this.value).toFixed(2); updatePrimProp('rTop', parseFloat(this.value))">
+              <span class="val-disp">${(typeof p.rTop === 'number' ? p.rTop : p.sx).toFixed(2)}</span>
+            </div>
+          ` : ''}
+          ${p.type!=='sphere' ? sliderPrim(p.type==='capsule'?'高さ H':(p.type==='cone'?'高さ H':'サイズ Y'), 'sy', 0.02, 0.7, 0.01) : ''}
+          ${(p.type==='box'||p.type==='ellipsoid'||p.type==='cone') ? sliderPrim(p.type==='cone'?'上面半径 R2':'サイズ Z', p.type==='cone'?'sz':'sz', p.type==='cone'?0.0:0.02, 0.7, 0.01) : ''}
+          <div class="section-title" style="margin-top:10px;">ローカル回転 (Local Rot)</div>
+          ${sliderPrim('Rot X', 'rx', -3.14, 3.14, 0.05)}
+          ${sliderPrim('Rot Y', 'ry', -3.14, 3.14, 0.05)}
+          ${sliderPrim('Rot Z', 'rz', -3.14, 3.14, 0.05)}
+        `;
+      }
+    }
+
+    function changeResolution(val) {
+      gridRes = parseInt(val, 10);
+      updateVolumeAndMesh();
+    }
+
+    // ==========================================
+    // 6. Humanoid Preset (Folder Hierarchy)
+    // ==========================================
+    function makeFolder(name, op, smooth, mirrorX, x, y, z, rx, ry, rz, prims) {
+      return {
+        id: nextId++,
+        name,
+        collapsed: false,
+        op,
+        smooth,
+        mirrorX,
+        x, y, z,
+        rx, ry, rz,
+        children: prims.map(pr => ({ id: nextId++, ...pr }))
+      };
+    }
+
+    function loadHumanPreset() {
+      nextId = 1;
+      folders = [
+        makeFolder('Head', 'smooth', 0.05, false, 0, 1.15, 0, 0, 0, 0, [
+          { name: 'cranium', type: 'ellipsoid', op: 'smooth', smooth: 0.05, x: 0, y: 0, z: 0, sx: 0.16, sy: 0.20, sz: 0.18, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Neck', 'smooth', 0.06, false, 0, 0.92, 0, 0, 0, 0, [
+          { name: 'neck_col', type: 'capsule', op: 'smooth', smooth: 0.06, x: 0, y: 0, z: 0, sx: 0.07, sy: 0.08, sz: 0.07, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Chest', 'smooth', 0.10, false, 0, 0.62, 0.02, 0, 0, 0, [
+          { name: 'torso_upper', type: 'ellipsoid', op: 'smooth', smooth: 0.10, x: 0, y: 0, z: 0, sx: 0.26, sy: 0.24, sz: 0.16, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Abdomen', 'smooth', 0.12, false, 0, 0.30, 0, 0, 0, 0, [
+          { name: 'waist_core', type: 'ellipsoid', op: 'smooth', smooth: 0.12, x: 0, y: 0, z: 0, sx: 0.20, sy: 0.22, sz: 0.14, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Pelvis', 'smooth', 0.10, false, 0, 0.04, 0, 0, 0, 0, [
+          { name: 'hip_base', type: 'ellipsoid', op: 'smooth', smooth: 0.10, x: 0, y: 0, z: 0, sx: 0.23, sy: 0.16, sz: 0.15, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('UpperArm', 'smooth', 0.07, true, 0.34, 0.54, 0, 0, 0, 0.15, [
+          { name: 'bicep_shaft', type: 'capsule', op: 'smooth', smooth: 0.07, x: 0, y: 0, z: 0, sx: 0.075, sy: 0.20, sz: 0.075, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Forearm', 'smooth', 0.05, true, 0.40, 0.16, 0.04, -0.15, 0, 0.05, [
+          { name: 'forearm_shaft', type: 'capsule', op: 'smooth', smooth: 0.05, x: 0, y: 0, z: 0, sx: 0.06, sy: 0.18, sz: 0.06, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Thigh', 'smooth', 0.08, true, 0.14, -0.35, 0, 0, 0, -0.05, [
+          { name: 'thigh_shaft', type: 'capsule', op: 'smooth', smooth: 0.08, x: 0, y: 0, z: 0, sx: 0.105, sy: 0.28, sz: 0.105, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Calf', 'smooth', 0.06, true, 0.15, -0.92, -0.02, 0.05, 0, 0, [
+          { name: 'calf_shaft', type: 'capsule', op: 'smooth', smooth: 0.06, x: 0, y: 0, z: 0, sx: 0.075, sy: 0.28, sz: 0.075, rx: 0, ry: 0, rz: 0 }
+        ]),
+        makeFolder('Foot', 'smooth', 0.05, true, 0.15, -1.25, 0.08, 0, 0, 0, [
+          { name: 'foot_sole', type: 'ellipsoid', op: 'smooth', smooth: 0.05, x: 0, y: 0, z: 0, sx: 0.08, sy: 0.06, sz: 0.16, rx: 0, ry: 0, rz: 0 }
+        ])
+      ];
+
+      activeFolderId = folders[0].id;
+      selection = { kind: 'folder', id: folders[0].id };
+      renderTree();
+      renderProps();
+      updateVolumeAndMesh();
+    }
+
+    // ==========================================
+    // 7. Export Functions (OBJ, STL, JSON)
+    // ==========================================
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportOBJ() {
+      const { vertices, indices, normals } = currentMeshData;
+      let obj = "# SDF Humanoid Modeler OBJ Export\n";
+      for (let i = 0; i < vertices.length; i += 3) {
+        obj += `v ${vertices[i].toFixed(5)} ${vertices[i+1].toFixed(5)} ${vertices[i+2].toFixed(5)}\n`;
+      }
+      for (let i = 0; i < normals.length; i += 3) {
+        obj += `vn ${normals[i].toFixed(5)} ${normals[i+1].toFixed(5)} ${normals[i+2].toFixed(5)}\n`;
+      }
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i] + 1, b = indices[i+1] + 1, c = indices[i+2] + 1;
+        obj += `f ${a}//${a} ${b}//${b} ${c}//${c}\n`;
+      }
+      downloadBlob(new Blob([obj], { type: 'text/plain' }), 'sdf_human_model.obj');
+    }
+
+    function exportSTL() {
+      const { vertices, indices } = currentMeshData;
+      let stl = "solid sdf_model\n";
+      for (let i = 0; i < indices.length; i += 3) {
+        const i0 = indices[i] * 3, i1 = indices[i+1] * 3, i2 = indices[i+2] * 3;
+        const ax = vertices[i0], ay = vertices[i0+1], az = vertices[i0+2];
+        const bx = vertices[i1], by = vertices[i1+1], bz = vertices[i1+2];
+        const cx = vertices[i2], cy = vertices[i2+1], cz = vertices[i2+2];
+        
+        const ux = bx - ax, uy = by - ay, uz = bz - az;
+        const vx = cx - ax, vy = cy - ay, vz = cz - az;
+        let nx = uy * vz - uz * vy;
+        let ny = uz * vx - ux * vz;
+        let nz = ux * vy - uy * vx;
+        const len = Math.sqrt(nx*nx + ny*ny + nz*nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+
+        stl += `facet normal ${nx.toFixed(5)} ${ny.toFixed(5)} ${nz.toFixed(5)}\n`;
+        stl += `  outer loop\n`;
+        stl += `    vertex ${ax.toFixed(5)} ${ay.toFixed(5)} ${az.toFixed(5)}\n`;
+        stl += `    vertex ${bx.toFixed(5)} ${by.toFixed(5)} ${bz.toFixed(5)}\n`;
+        stl += `    vertex ${cx.toFixed(5)} ${cy.toFixed(5)} ${cz.toFixed(5)}\n`;
+        stl += `  endloop\nendfacet\n`;
+      }
+      stl += "endsolid sdf_model\n";
+      downloadBlob(new Blob([stl], { type: 'text/plain' }), 'sdf_human_model.stl');
+    }
+
+    function exportJSON() {
+      const data = JSON.stringify({ folders }, null, 2);
+      downloadBlob(new Blob([data], { type: 'application/json' }), 'sdf_project_folders.json');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.folders)) {
+            folders = data.folders;
+            let maxId = 0;
+            for (const f of folders) {
+              maxId = Math.max(maxId, f.id || 0);
+              for (const p of (f.children || [])) maxId = Math.max(maxId, p.id || 0);
+            }
+            nextId = maxId + 1;
+            activeFolderId = folders.length > 0 ? folders[0].id : null;
+            selection = { kind: 'folder', id: activeFolderId };
+            renderTree();
+            renderProps();
+            updateVolumeAndMesh();
+          }
+        } catch (err) {
+          alert('JSONの読み込みに失敗しました。');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // Mobile Tab Switcher
+    function switchMobileTab(tab, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+
+      const left = document.getElementById('sidebar-left');
+      const right = document.getElementById('sidebar-right');
+      left.classList.remove('mobile-active');
+      right.classList.remove('mobile-active', 'tab-props', 'tab-export');
+
+      if (tab === 'prims') {
+        left.classList.add('mobile-active');
+      } else if (tab === 'props') {
+        right.classList.add('mobile-active', 'tab-props');
+      } else if (tab === 'export') {
+        right.classList.add('mobile-active', 'tab-export');
+      }
+    }
+
+    // Initialize
+    loadHumanPreset();
+  </script>
+</body>
+</html>
