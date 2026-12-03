@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>MSX 256x212 Hybrid Infinite World (Noise + Caves + Roads/Buildings)</title>
+<title>MSX 256x212 Hybrid Infinite World (WebGPU Grass)</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   body {
@@ -46,6 +46,14 @@
     touch-action: none;
     cursor: grab;
     border: 1px solid #30363d;
+  }
+  #grassCanvas {
+    position: absolute;
+    inset: 0;
+    background: transparent;
+    pointer-events: none;
+    border: 1px solid transparent;
+    z-index: 2;
   }
   .compass-hud {
     position: absolute;
@@ -182,6 +190,7 @@
 <div class="screen-wrap">
   <div class="screen-box">
     <canvas id="screen" width="256" height="212"></canvas>
+    <canvas id="grassCanvas" width="256" height="212"></canvas>
     <div id="compassHud" class="compass-hud" aria-hidden="true">
       <div class="compass-pointer"></div>
       <div id="compassTrack" class="compass-track"></div>
@@ -212,7 +221,7 @@
   </div>
 
   <div class="panel stats">
-    <div>解像度: <strong>256×212</strong> (Full Color)</div>
+    <div>解像度: <strong>256×212</strong> / 草(WebGPU): <strong id="grassVal">初期化中</strong></div>
     <div>FPS: <strong id="fpsVal">0</strong> / 天気: <strong id="weatherVal">晴れ</strong></div>
     <div>座標: <strong id="posVal">0, 0</strong></div>
     <div>方角: <strong id="dirVal">北 (0°)</strong> / チャンク: <strong id="chunkVal">0</strong></div>
@@ -230,6 +239,9 @@
   const buf32 = new Uint32Array(imgData.data.buffer);
   const zBuf = new Float32Array(W * H);
 
+  const grassCanvas = document.getElementById('grassCanvas');
+  const grassValEl = document.getElementById('grassVal');
+
   const CHUNK_SIZE = 16;
   const CELL_SCALE = 2.0;
   const CHUNK_WORLD = CHUNK_SIZE * CELL_SCALE;
@@ -246,11 +258,11 @@
     pitch: -0.22
   };
 
-  let timeOfDay = 21.0; // 夜空や月も見やすいように初期は夜寄りに調整可能（スライダーでいつでも変更可）
+  let timeOfDay = 21.0;
   let autoTime = true;
   let cloudTime = 0;
-  let simDays = 0.0; // 経過日数（14日周期で満ち欠け）
-  let rainIntensity = 0.0; // 0..1 雲の量に応じた雨の強さ
+  let simDays = 0.0;
+  let rainIntensity = 0.0;
 
   const RAIN_COUNT = 140;
   const rainDrops = Array.from({ length: RAIN_COUNT }, () => ({
@@ -260,7 +272,6 @@
     speed: 4.5 + Math.random() * 3.5
   }));
 
-  // --- ハッシュ & ノイズ ---
   function hash2(ix, iz, salt = 0) {
     let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed + salt, 1442695041);
     n = (n ^ (n >>> 13)) * 1274126177;
@@ -306,31 +317,25 @@
     return sum;
   }
 
-  // 解析的な川筋（低周波ノイズのゼロ交差でどこまでも連続する蛇行河川を作る）
   function getRiverFactor(wx, wz) {
-    // 大きな蛇行 + 細かな揺らぎ
     const rNoise = fbm(wx * 0.0085 + 12.3, wz * 0.0085 - 7.1, 3, 99);
     const dist = Math.abs(rNoise);
-    const riverWidth = 0.085; // 川筋の影響幅
+    const riverWidth = 0.085;
     if (dist >= riverWidth) return 0;
     const t = 1.0 - dist / riverWidth;
-    return t * t * (3 - 2 * t); // 0..1 (中心ほど1)
+    return t * t * (3 - 2 * t);
   }
 
-  // 基本ノイズ地形（平坦な盆地と高い山のメリハリ ＋ 解析的・プロシージャルな川の浸食）
   function getHeight(wx, wz) {
     const n = fbm(wx * 0.025, wz * 0.025, 4, 0);
     let h = (n > 0.15)
       ? 2.0 + Math.pow((n - 0.15) * 2.2, 1.35) * 18.0
       : n * 13.0;
 
-    // 川によるV字・U字谷の浸食
     const rf = getRiverFactor(wx, wz);
     if (rf > 0) {
-      // 高い山ほど深くV字に削り、平地は緩やかに水面下(-2.6m)まで下げる
       const erodeDepth = 3.2 + Math.max(0, h) * 0.42;
       h = h - rf * erodeDepth;
-      // 川底は水面(-2.4)付近に落ち着かせる
       if (rf > 0.65 && h > -2.5) {
         const bedT = (rf - 0.65) / 0.35;
         h = lerp(h, -2.6, bedT * 0.85);
@@ -339,12 +344,10 @@
     return h;
   }
 
-  // 高い山用の3D密度場（洞窟・オーバーハング用）
   function getMountainDensity(wx, wy, wz) {
     const h = getHeight(wx, wz);
-    if (h < 7.0) return -1.0; // 低い場所ではボクセルを生成しない
+    if (h < 7.0) return -1.0;
     const base = h - wy;
-    // 3Dノイズで横穴やオーバーハングをくり抜く
     const cave = valueNoise3(wx * 0.075, wy * 0.09, wz * 0.075) * 8.5;
     const overhang = Math.sin(wx * 0.08 + wy * 0.12) * 3.5;
     return base + cave + overhang;
@@ -362,13 +365,12 @@
     );
   }
 
-
   function getTerrainRGB(h) {
-    if (h < -2.2) return [28, 92, 165];    // 水面
-    if (h < 0.2)  return [194, 178, 128];  // 砂浜
-    if (h < 7.0)  return [68, 148, 74];    // 草原
-    if (h < 13.5) return [122, 112, 104];  // 岩山
-    return [232, 238, 245];                // 雪頂
+    if (h < -2.2) return [28, 92, 165];
+    if (h < 0.2)  return [194, 178, 128];
+    if (h < 7.0)  return [68, 148, 74];
+    if (h < 13.5) return [122, 112, 104];
+    return [232, 238, 245];
   }
 
   function drawTriangleSmooth(x0, y0, z0, r0, g0, b0, x1, y1, z1, r1, g1, b1, x2, y2, z2, r2, g2, b2) {
@@ -409,28 +411,27 @@
   }
 
   function getTerrainColor(h, shade) {
-    if (h < -2.2) return shadeColor(28, 92, 165, shade);   // 水面
-    if (h < 0.2)  return shadeColor(194, 178, 128, shade); // 砂浜
-    if (h < 7.0)  return shadeColor(68, 148, 74, shade);   // 草原
-    if (h < 13.5) return shadeColor(122, 112, 104, shade); // 岩山
-    return shadeColor(232, 238, 245, shade);               // 雪頂
+    if (h < -2.2) return shadeColor(28, 92, 165, shade);
+    if (h < 0.2)  return shadeColor(194, 178, 128, shade);
+    if (h < 7.0)  return shadeColor(68, 148, 74, shade);
+    if (h < 13.5) return shadeColor(122, 112, 104, shade);
+    return shadeColor(232, 238, 245, shade);
   }
 
-  // Z方向またはX方向に傾いたスロープ状の橋桁を追加する
   function addBridgeDeck(tris, cx, cz, sx, sz, yStart, yEnd, thickness, alongZ, rgb) {
     const hx = sx * 0.5, hz = sz * 0.5;
     const x0 = cx - hx, x1 = cx + hx, z0 = cz - hz, z1 = cz + hz;
-    const y00 = alongZ ? yStart : yStart;
+    const y00 = yStart;
     const y10 = alongZ ? yStart : yEnd;
     const y01 = alongZ ? yEnd   : yStart;
-    const y11 = alongZ ? yEnd   : yEnd;
+    const y11 = yEnd;
 
     const faces = [
-      [[x0, y00, z0], [x0, y01, z1], [x1, y11, z1], [x1, y10, z0], 1.05], // 上面
-      [[x1, y10 - thickness, z0], [x1, y10, z0], [x1, y11, z1], [x1, y11 - thickness, z1], 0.85], // 右側面
-      [[x0, y01 - thickness, z1], [x0, y01, z1], [x0, y00, z0], [x0, y00 - thickness, z0], 0.70], // 左側面
-      [[x1, y11 - thickness, z1], [x1, y11, z1], [x0, y01, z1], [x0, y01 - thickness, z1], 0.90], // 奥側面
-      [[x0, y00 - thickness, z0], [x0, y00, z0], [x1, y10, z0], [x1, y10 - thickness, z0], 0.65]  // 手前側面
+      [[x0, y00, z0], [x0, y01, z1], [x1, y11, z1], [x1, y10, z0], 1.05],
+      [[x1, y10 - thickness, z0], [x1, y10, z0], [x1, y11, z1], [x1, y11 - thickness, z1], 0.85],
+      [[x0, y01 - thickness, z1], [x0, y01, z1], [x0, y00, z0], [x0, y00 - thickness, z0], 0.70],
+      [[x1, y11 - thickness, z1], [x1, y11, z1], [x0, y01, z1], [x0, y01 - thickness, z1], 0.90],
+      [[x0, y00 - thickness, z0], [x0, y00, z0], [x1, y10, z0], [x1, y10 - thickness, z0], 0.65]
     ];
     for (const f of faces) {
       const col = shadeColor(rgb[0], rgb[1], rgb[2], f[4]);
@@ -453,7 +454,6 @@
       tris.push([f[0], f[1], f[2], col], [f[0], f[2], f[3], col]);
     }
   }
-
 
   function pushOutwardTri(tris, a, b, c, outHint, col) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -492,37 +492,30 @@
     }
   }
 
-  function addProceduralBuilding(tris, wx, wy, wz, gxGlobal, gzGlobal, r) {
+  function addProceduralBuilding(tris, wx, wy, wz, gxGlobal, gzGlobal) {
     const typeSeed = hash2(gxGlobal, gzGlobal, 313);
     const rot = hash2(gxGlobal, gzGlobal, 419) > 0.5;
-
-    // 道路に面しているか（交差点・大通り沿いはビルが出やすい）
     const nearRoad = (Math.abs(gxGlobal) % 6 === 1 || Math.abs(gxGlobal) % 6 === 5 ||
                       Math.abs(gzGlobal) % 6 === 1 || Math.abs(gzGlobal) % 6 === 5);
 
     if (nearRoad && typeSeed > 0.58) {
-      // 1. 高層・中層ビル (セットバック＋窓帯＋屋上設備)
-      const floors = 2 + Math.floor(hash2(gxGlobal, gzGlobal, 501) * 4); // 2〜5階
+      const floors = 2 + Math.floor(hash2(gxGlobal, gzGlobal, 501) * 4);
       const floorH = 1.1;
       const totalH = floors * floorH;
       const wallCol = typeSeed > 0.82 ? [175, 185, 198] : [192, 184, 170];
       const winCol = [55, 85, 115];
 
-      // 1階〜上部
       addBox(tris, wx, wy, wz, 1.6, totalH, 1.6, wallCol);
-      // 階層ごとの窓帯アクセント
       for (let f = 1; f < floors; f++) {
         addBox(tris, wx, wy + f * floorH - 0.35, wz, 1.66, 0.32, 1.66, winCol);
       }
-      // セットバック上層 or 屋上ペントハウス
       if (floors >= 4) {
         addBox(tris, wx, wy + totalH, wz, 1.05, 1.4, 1.05, wallCol);
-        addBox(tris, wx, wy + totalH + 1.4, wz, 0.18, 1.1, 0.18, [210, 80, 70]); // アンテナ
+        addBox(tris, wx, wy + totalH + 1.4, wz, 0.18, 1.1, 0.18, [210, 80, 70]);
       } else {
-        addBox(tris, wx, wy + totalH, wz, 0.65, 0.45, 0.65, [130, 135, 142]); // 屋上機械室
+        addBox(tris, wx, wy + totalH, wz, 0.65, 0.45, 0.65, [130, 135, 142]);
       }
     } else if (typeSeed > 0.30) {
-      // 2. 切妻屋根の家 (Gable House)
       const w = 1.35 + hash2(gxGlobal, gzGlobal, 601) * 0.3;
       const d = 1.25 + hash2(gxGlobal, gzGlobal, 602) * 0.3;
       const h = 1.2 + hash2(gxGlobal, gzGlobal, 603) * 0.6;
@@ -534,17 +527,13 @@
       addBox(tris, wx, wy, wz, w, h, d, wc);
       addTriPrismRoof(tris, wx, wy + h, wz, w + 0.2, 0.85, d + 0.2, rc, rot);
     } else {
-      // 3. 店舗・倉庫風 (ひさし・看板付き)
       const h = 1.35;
       addBox(tris, wx, wy, wz, 1.65, h, 1.45, [186, 172, 152]);
-      // ひさし（オーニング）
       addBox(tris, wx, wy + 0.85, wz + (rot ? 0.8 : 0), rot ? 1.5 : 0.3, 0.22, rot ? 0.35 : 1.3, [205, 92, 68]);
-      // 屋上パラペット
       addBox(tris, wx, wy + h, wz, 1.7, 0.25, 1.5, [140, 132, 122]);
     }
   }
 
-  // --- ハイブリッド・チャンク生成 ---
   function createChunk(cx, cz) {
     const N = CHUNK_SIZE + 1;
     const heights = new Float32Array(N * N);
@@ -561,7 +550,7 @@
     }
 
     const tileColors = new Uint32Array(CHUNK_SIZE * CHUNK_SIZE);
-    const tileSmooth = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE); // 1: 鈍角(滑らか), 0: 鋭角〜90度(フラット)
+    const tileSmooth = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE);
     const vR = new Uint8Array(N * N);
     const vG = new Uint8Array(N * N);
     const vB = new Uint8Array(N * N);
@@ -579,10 +568,10 @@
         vB[i] = Math.max(0, Math.min(255, (rgb[2] * shade) | 0));
       }
     }
-    const props = []; // 建物などフラット描画用
-    const smoothProps = []; // 高山Surface Netsスムーズ描画用
+    const props = [];
+    const smoothProps = [];
+    const buildings = [];
 
-    // 1. 基本ノイズ地形 ＋ 平坦地の道・構造物配置
     for (let gz = 0; gz < CHUNK_SIZE; gz++) {
       for (let gx = 0; gx < CHUNK_SIZE; gx++) {
         const i = gz * N + gx;
@@ -600,7 +589,6 @@
         const wzCenter = oz + gz * CELL_SCALE + 1.0;
         const rfCenter = getRiverFactor(wxCenter, wzCenter);
 
-        // 3チャンク(48セル)に1本程度の幹線道路が川と交差する位置に、陸から陸へ繋がる橋を架ける
         const onZBridgeRoad = (Math.abs(gxGlobal) % 48 === 0);
         const onXBridgeRoad = (Math.abs(gzGlobal) % 48 === 0);
         if ((onZBridgeRoad || onXBridgeRoad) && rfCenter > 0.04 && hAvg < 2.2) {
@@ -610,13 +598,11 @@
           const half = CELL_SCALE * 0.5;
           const hStart = alongZ ? getHeight(wxCenter, wzCenter - half) : getHeight(wxCenter - half, wzCenter);
           const hEnd   = alongZ ? getHeight(wxCenter, wzCenter + half) : getHeight(wxCenter + half, wzCenter);
-          // 水面(-1.2m)を最低ラインとし、岸に近づくにつれて地面の高さへ自然にスロープで繋ぐ
           const yStart = Math.max(-1.2, hStart + 0.12);
           const yEnd   = Math.max(-1.2, hEnd + 0.12);
           const deckAvgY = (yStart + yEnd) * 0.5;
 
           addBridgeDeck(props, wxCenter, wzCenter, CELL_SCALE * 1.04, CELL_SCALE * 1.04, yStart, yEnd, 0.32, alongZ, [152, 112, 74]);
-          // 水中・川底へ伸びる橋脚（水面より上に出ている部分だけしっかり支える）
           if (hAvg < -0.3) {
             const pierBottom = Math.min(hAvg - 0.5, -4.5);
             const pierH = Math.max(0.8, deckAvgY - 0.32 - pierBottom);
@@ -624,7 +610,6 @@
             addBox(props, wxCenter + 0.55, pierBottom, wzCenter + 0.55, 0.28, pierH, 0.28, [105, 76, 50]);
           }
         } else if (isFlat && rfCenter < 0.25) {
-          // 平坦地（川岸の浸食域を避ける）：道ネットワークと構造物をはめる
           if (isRoad) {
             tileColors[gz * CHUNK_SIZE + gx] = shadeColor(152, 146, 138, 0.95);
             tileSmooth[gz * CHUNK_SIZE + gx] = 0;
@@ -633,29 +618,26 @@
             tileSmooth[gz * CHUNK_SIZE + gx] = 1;
             const r = hash2(gxGlobal, gzGlobal, 77);
             if (r > 0.87) {
-              addProceduralBuilding(props, wxCenter, hAvg, wzCenter, gxGlobal, gzGlobal, r);
+              addProceduralBuilding(props, wxCenter, hAvg, wzCenter, gxGlobal, gzGlobal);
+              buildings.push(wxCenter, wzCenter);
             }
           }
         } else {
-          // 川による浸食崖（rfCenter > 0.15 かつ急傾斜）は岩肌っぽくする
           if (rfCenter > 0.15 && slope >= CELL_SCALE * 0.75 && hAvg >= 0.2) {
             tileColors[gz * CHUNK_SIZE + gx] = shadeColor(122, 112, 104, shade);
           } else {
             tileColors[gz * CHUNK_SIZE + gx] = getTerrainColor(hAvg, shade);
           }
-          // 高低差がセル幅以上(傾斜45度超＝隣接面との折れ角が鋭角〜90度に近づく急崖)ならフラット、それ以外の鈍角は滑らか
           tileSmooth[gz * CHUNK_SIZE + gx] = (slope < CELL_SCALE * 1.1) ? 1 : 0;
         }
       }
     }
 
-    // 2. 高い山には洞窟・オーバーハング（Surface Netsによる滑らかな等値面メッシュ）をはめる
     if (hasHighMountain) {
       const S = 8;
       const V = CHUNK_WORLD / S;
       const Y_MIN = 5.5, Y_MAX = 25.5, Y_STEPS = 10;
       const YH = (Y_MAX - Y_MIN) / Y_STEPS;
-      // チャンク境界の隙間をなくすため、X/Z方向に+1セル分のパディングを持たせる
       const CS = S + 1;
       const NX = CS + 1, NY = Y_STEPS + 1, NZ = CS + 1;
       const dens = new Float32Array(NX * NY * NZ);
@@ -667,7 +649,6 @@
           const wz = oz + gz * V;
           for (let gx = 0; gx < NX; gx++) {
             const wx = ox + gx * V;
-            // 下端(gy=0)は地形に潜り込ませて隙間をなくす
             dens[dIdx(gx, gy, gz)] = (gy === 0 && getHeight(wx, wz) >= 6.5)
               ? 2.0
               : getMountainDensity(wx, wy, wz);
@@ -696,14 +677,13 @@
             let mask = 0;
             const d = new Float32Array(8);
             for (let c = 0; c < 8; c++) {
-              const cx = gx + corners[c][0], cy = gy + corners[c][1], cz = gz + corners[c][2];
-              const val = dens[dIdx(cx, cy, cz)];
+              const cx0 = gx + corners[c][0], cy0 = gy + corners[c][1], cz0 = gz + corners[c][2];
+              const val = dens[dIdx(cx0, cy0, cz0)];
               d[c] = val;
               if (val > 0) mask |= (1 << c);
             }
             if (mask === 0 || mask === 255) continue;
 
-            // エッジ交点の平均でセル内頂点位置を決定（ボクセル感を消す）
             let sx = 0, sy = 0, sz = 0, cnt = 0;
             for (let e = 0; e < 12; e++) {
               const a = edges[e][0], b = edges[e][1];
@@ -719,7 +699,6 @@
             const wy = Y_MIN + (gy + sy / cnt) * YH;
             const wz = oz + (gz + sz / cnt) * V;
 
-            // 3D密度場の勾配から滑らかな法線を計算してシェーディング
             const eps = 0.8;
             const nx = getMountainDensity(wx - eps, wy, wz) - getMountainDensity(wx + eps, wy, wz);
             const ny = getMountainDensity(wx, wy - eps, wz) - getMountainDensity(wx, wy + eps, wz);
@@ -751,20 +730,16 @@
         }
       };
 
-      // 符号反転エッジを共有する4セルを結んで滑らかなメッシュを構築
       for (let gy = 1; gy < Y_STEPS; gy++) {
         for (let gz = 1; gz < CS; gz++) {
           for (let gx = 1; gx < CS; gx++) {
             const d0 = dens[dIdx(gx, gy, gz)] > 0;
-            // Xエッジ
             if (d0 !== (dens[dIdx(gx + 1, gy, gz)] > 0)) {
               pushQuad(cellVert[cIdx(gx, gy-1, gz-1)], cellVert[cIdx(gx, gy, gz-1)], cellVert[cIdx(gx, gy, gz)], cellVert[cIdx(gx, gy-1, gz)], !d0);
             }
-            // Yエッジ
             if (d0 !== (dens[dIdx(gx, gy + 1, gz)] > 0)) {
               pushQuad(cellVert[cIdx(gx-1, gy, gz-1)], cellVert[cIdx(gx-1, gy, gz)], cellVert[cIdx(gx, gy, gz)], cellVert[cIdx(gx, gy, gz-1)], !d0);
             }
-            // Zエッジ
             if (d0 !== (dens[dIdx(gx, gy, gz + 1)] > 0)) {
               pushQuad(cellVert[cIdx(gx-1, gy-1, gz)], cellVert[cIdx(gx, gy-1, gz)], cellVert[cIdx(gx, gy, gz)], cellVert[cIdx(gx-1, gy, gz)], !d0);
             }
@@ -773,7 +748,78 @@
       }
     }
 
-    return { cx, cz, ox, oz, heights, tileColors, tileSmooth, vR, vG, vB, props, smoothProps };
+    // 周辺チャンクを含む建物位置を収集（チャンク境界付近の建物近くでも短くするため）
+    const nearbyBuildings = [...buildings];
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dz === 0) continue;
+        const nCh = chunks.get(`${cx + dx},${cz + dz}`);
+        if (nCh && nCh.buildings) {
+          for (let b = 0; b < nCh.buildings.length; b++) {
+            nearbyBuildings.push(nCh.buildings[b]);
+          }
+        }
+      }
+    }
+
+    // 水際平地用の草インスタンスデータ (wx, wy, wz, scale, phase, tint)
+    const grassList = [];
+    for (let gz = 0; gz < CHUNK_SIZE; gz++) {
+      for (let gx = 0; gx < CHUNK_SIZE; gx++) {
+        const i = gz * N + gx;
+        const h0 = heights[i], h1 = heights[i + 1], h2 = heights[i + N], h3 = heights[i + N + 1];
+        const hAvg = (h0 + h1 + h2 + h3) * 0.25;
+        const slope = Math.max(Math.abs(h1 - h0), Math.abs(h2 - h0), Math.abs(h3 - h0));
+        const gxGlobal = cx * CHUNK_SIZE + gx;
+        const gzGlobal = cz * CHUNK_SIZE + gz;
+        const isRoad = (Math.abs(gzGlobal) % 6 === 0) || (Math.abs(gxGlobal) % 6 === 0);
+        const wxCenter = ox + gx * CELL_SCALE + 1.0;
+        const wzCenter = oz + gz * CELL_SCALE + 1.0;
+        const rfCenter = getRiverFactor(wxCenter, wzCenter);
+
+        const isWatersideFlat = (hAvg >= -1.2 && hAvg <= 2.2 && slope < 1.5 && !isRoad);
+        if (isWatersideFlat) {
+          const waterProx = Math.max(0, 1.0 - Math.abs(hAvg - 0.1) / 2.0);
+          const count = Math.floor(28 + waterProx * 42 + (rfCenter > 0.02 ? 22 : 0));
+          for (let k = 0; k < count; k++) {
+            const rx = hash2(gxGlobal * 31 + k, gzGlobal * 17 + k, 801);
+            const rz = hash2(gxGlobal * 19 + k, gzGlobal * 37 + k, 802);
+            const wx = ox + (gx + rx) * CELL_SCALE;
+            const wz = oz + (gz + rz) * CELL_SCALE;
+            const wy = getHeight(wx, wz);
+            if (wy >= -1.2 && wy <= 2.2) {
+              // 建物の周囲（半径1.8m以内）には草を生やさず、1.8m〜4.5mは段階的に短くする
+              let skipGrass = false;
+              let bldgScaleMul = 1.0;
+              for (let b = 0; b < nearbyBuildings.length; b += 2) {
+                const bx = nearbyBuildings[b];
+                const bz = nearbyBuildings[b + 1];
+                const d = Math.hypot(wx - bx, wz - bz);
+                if (d < 1.8) {
+                  skipGrass = true;
+                  break;
+                }
+                if (d < 4.5) {
+                  const t = Math.max(0, Math.min(1, (d - 1.8) / 2.7));
+                  const smoothT = t * t * (3 - 2 * t);
+                  const mul = 0.22 + 0.78 * smoothT;
+                  if (mul < bldgScaleMul) bldgScaleMul = mul;
+                }
+              }
+              if (skipGrass) continue;
+              const baseScale = 0.65 + hash2(gxGlobal + k, gzGlobal - k, 803) * 0.75;
+              const scale = baseScale * bldgScaleMul;
+              const phase = hash2(gxGlobal - k, gzGlobal + k, 804) * 6.28318;
+              const tint = hash2(gxGlobal + k * 3, gzGlobal + k * 5, 805);
+              grassList.push(wx, wy, wz, scale, phase, tint);
+            }
+          }
+        }
+      }
+    }
+    const grassData = new Float32Array(grassList);
+
+    return { cx, cz, ox, oz, heights, tileColors, tileSmooth, vR, vG, vB, props, smoothProps, buildings, grassData };
   }
 
   function updateChunks() {
@@ -793,7 +839,6 @@
     }
   }
 
-  // --- CPU ソフトウェアラスタライザー ---
   function drawTriangle(x0, y0, z0, x1, y1, z1, x2, y2, z2, color) {
     const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
     const maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
@@ -838,9 +883,7 @@
     return [W * 0.5 + rx * invZ, H * 0.5 - ry * invZ, tz];
   }
 
-  // 軽量3D雲密度（レイマーチ用）
   function getCloudDensity(wx, wy, wz) {
-    // 雲層 (wy: 36..50)
     const hNorm = (wy - 36.0) / 14.0;
     if (hNorm <= 0 || hNorm >= 1) return 0;
     const heightProfile = Math.sin(hNorm * Math.PI);
@@ -850,13 +893,11 @@
     return Math.max(0, d * heightProfile - 0.12);
   }
 
-  function renderSkyAndClouds(cosY, sinY, cosP, sinP, sunX, sunY, sunZ, moonX, moonY, moonZ, moonRightX, moonRightY, moonRightZ, moonUpX, moonUpY, moonUpZ, moonPhase, moonSunLocal) {
-    // 太陽の高さに応じた空・太陽・夕焼け・夜のパラメータ
+  function renderSkyAndClouds(cosY, sinY, cosP, sinP, sunX, sunY, sunZ, moonX, moonY, moonZ, moonRightX, moonRightY, moonRightZ, moonUpX, moonUpY, moonUpZ, moonSunLocal) {
     const dayFactor = Math.max(0, Math.min(1, (sunY + 0.12) / 0.45));
     const twilight = Math.max(0, 1.0 - Math.abs(sunY - 0.04) / 0.24) * (sunY > -0.18 ? 1 : 0);
     const nightFactor = Math.max(0, Math.min(1, (-sunY - 0.02) / 0.22));
 
-    // 天頂色と地平線色
     const zenR = lerp(lerp(12, 52, dayFactor), 75, twilight * 0.6);
     const zenG = lerp(lerp(18, 128, dayFactor), 55, twilight * 0.6);
     const zenB = lerp(lerp(42, 218, dayFactor), 105, twilight * 0.6);
@@ -865,7 +906,6 @@
     const horG = lerp(lerp(26, 195, dayFactor), 118, twilight);
     const horB = lerp(lerp(52, 238, dayFactor), 72, twilight);
 
-    // 雲の基本色とハイライト色
     const cloudBaseR = lerp(lerp(28, 175, dayFactor), 150, twilight);
     const cloudBaseG = lerp(lerp(32, 185, dayFactor), 95, twilight);
     const cloudBaseB = lerp(lerp(48, 200, dayFactor), 105, twilight);
@@ -882,7 +922,6 @@
       const rowOffset = py * W;
       for (let px = 0; px < W; px++) {
         const sx = (px - halfW) * invF;
-        // カメラ空間のレイ (sx, sy, 1) をワールド空間へ逆回転
         const ry = sy * cosP + 1.0 * sinP;
         const rz = -sy * sinP + 1.0 * cosP;
         const dx = sx * cosY + rz * sinY;
@@ -892,7 +931,6 @@
         const invLen = 1.0 / Math.hypot(dx, dy, dz);
         const rdx = dx * invLen, rdy = dy * invLen, rdz = dz * invLen;
 
-        // 空のグラデーション
         const hT = Math.max(0, Math.min(1, rdy * 1.6));
         const gT = Math.pow(hT, 0.65);
         let r = lerp(horR, zenR, gT);
@@ -902,7 +940,6 @@
         const moonDot = rdx * moonX + rdy * moonY + rdz * moonZ;
         const onMoonDisc = (moonY > -0.05) && (moonDot > 0.994);
 
-        // 夜の星空（山から見下ろしたときのために地平線の少し下 rdy > -0.14 まで描画、月盤の後ろは隠す）
         if (nightFactor > 0.05 && rdy > -0.14 && !onMoonDisc) {
           const starU = Math.floor(rdx * 140);
           const starV = Math.floor(rdy * 140);
@@ -916,11 +953,10 @@
           }
         }
 
-        // 太陽の円盤とグロー
         const sunDot = rdx * sunX + rdy * sunY + rdz * sunZ;
         if (sunDot > 0.96 && sunY > -0.15) {
           const glow = Math.pow((sunDot - 0.96) / 0.04, 2.0);
-          const sunR = lerp(255, 255, twilight);
+          const sunR = 255;
           const sunG = lerp(245, 160, twilight);
           const sunB = lerp(210, 80, twilight);
           r = lerp(r, sunR, Math.min(1, glow * 0.85));
@@ -931,36 +967,25 @@
           }
         }
 
-        // 月の円盤と2週間（14日）周期の満ち欠け：
-        // 太陽と月を同一の黄道軌道に乗せ、太陽から90度離れたところで一番細い弧になり、
-        // 月の弧が黄道に沿った向き＆太陽側に向くようにシェーディングする
         if (onMoonDisc && !moonSunLocal.isNewMoon) {
           const mu = (rdx * moonRightX + rdy * moonRightY + rdz * moonRightZ) / 0.078;
           const mv = (rdx * moonUpX + rdy * moonUpY + rdz * moonUpZ) / 0.078;
           const dist2 = mu * mu + mv * mv;
           if (dist2 <= 1.0) {
-            // 3D球面の法線 (mu, mv, mz) とライト方向 (lx, ly, lz) の内積で立体的にライティング
             const mz = Math.sqrt(Math.max(0.0, 1.0 - dist2));
             const ndotl = mu * moonSunLocal.x + mv * moonSunLocal.y + mz * moonSunLocal.z;
             const lit = Math.max(0.0, Math.min(1.0, (ndotl + 0.04) / 0.22));
-
             const skyVisibility = lerp(1.0, 0.55, dayFactor * (1.0 - twilight));
-            const earthshine = 0.025;
-            const shadeFactor = (earthshine + lit * 0.975) * skyVisibility;
-
+            const shadeFactor = (0.025 + lit * 0.975) * skyVisibility;
             const edgeSoft = Math.min(1.0, (1.0 - dist2) * 18.0);
             const moonGlow = shadeFactor * edgeSoft;
 
-            const mr = 250 * moonGlow;
-            const mg = 246 * moonGlow;
-            const mb = 228 * moonGlow;
-            r = Math.min(255, r + mr);
-            g = Math.min(255, g + mg);
-            b = Math.min(255, b + mb);
+            r = Math.min(255, r + 250 * moonGlow);
+            g = Math.min(255, g + 246 * moonGlow);
+            b = Math.min(255, b + 228 * moonGlow);
           }
         }
 
-        // レイマーチングによる雲 (上空へ向かうレイのみ)
         if (rdy > 0.03) {
           const t0 = (36.0 - cam.y) / rdy;
           const t1 = (50.0 - cam.y) / rdy;
@@ -979,7 +1004,6 @@
                 const wz = cam.z + rdz * t;
                 const dens = getCloudDensity(wx, wy, wz);
                 if (dens > 0.005) {
-                  // 太陽方向への1ステップ簡易自己陰影
                   const lightDens = getCloudDensity(wx + sunX * 4.0, wy + sunY * 4.0, wz + sunZ * 4.0);
                   const lit = Math.max(0.15, Math.min(1.0, 1.0 - lightDens * 1.8));
                   const cr = lerp(cloudBaseR, cloudLitR, lit);
@@ -994,7 +1018,6 @@
                 }
               }
               const cloudAlpha = 1.0 - transmittance;
-              // 遠くの地平線付近は空色に溶け込ませる
               const distFade = Math.min(1.0, (rdy - 0.03) * 6.0);
               const ca = cloudAlpha * distFade;
               r = r * (1.0 - ca) + accR * distFade;
@@ -1013,14 +1036,330 @@
     }
   }
 
+  // --- WebGPU 草レンダラー ---
+  const gpuGrass = {
+    ready: false,
+    failed: false,
+    device: null,
+    context: null,
+    pipeline: null,
+    uniformBuffer: null,
+    instanceBuffer: null,
+    depthTex: null,
+    maxInstances: 32768,
+    instanceData: new Float32Array(32768 * 6),
+    uniformArray: new Float32Array(32)
+  };
+
+  async function initWebGPUGrass() {
+    if (!navigator.gpu) {
+      gpuGrass.failed = true;
+      grassValEl.textContent = '非対応(CPU切替)';
+      return;
+    }
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) throw new Error('No adapter');
+      const device = await adapter.requestDevice();
+      const context = grassCanvas.getContext('webgpu');
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      context.configure({
+        device,
+        format,
+        alphaMode: 'premultiplied'
+      });
+
+      const bladeVerts = new Float32Array([
+        -0.14, 0.0, 0.0,
+         0.14, 0.0, 0.0,
+         0.00, 1.0, 1.0,
+         0.0, 0.0, -0.14,
+         0.0, 0.0,  0.14,
+         0.0, 1.0,  1.0
+      ]);
+      const bladeBuffer = device.createBuffer({
+        size: bladeVerts.byteLength,
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
+      });
+      device.queue.writeBuffer(bladeBuffer, 0, bladeVerts);
+
+      const instanceBuffer = device.createBuffer({
+        size: gpuGrass.maxInstances * 6 * 4,
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
+      });
+
+      const uniformBuffer = device.createBuffer({
+        size: 128,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+      });
+
+      const depthTex = device.createTexture({
+        size: [W, H, 1],
+        format: 'r32float',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+      });
+
+      const shaderModule = device.createShaderModule({
+        code: `
+          struct Uniforms {
+            camPos : vec4<f32>,
+            camRot : vec4<f32>,
+            tint   : vec4<f32>,
+            proj   : vec4<f32>,
+          };
+
+          @group(0) @binding(0) var<uniform> u : Uniforms;
+          @group(0) @binding(1) var terrainDepthTex : texture_2d<f32>;
+
+          struct VSOut {
+            @builtin(position) pos : vec4<f32>,
+            @location(0) color : vec4<f32>,
+            @location(1) viewZ : f32,
+          };
+
+          @vertex
+          fn vs_main(
+            @location(0) vLocal : vec3<f32>,
+            @location(1) iPosScale : vec4<f32>,
+            @location(2) iMeta : vec2<f32>
+          ) -> VSOut {
+            var out : VSOut;
+
+            let wxBase = iPosScale.x;
+            let wyBase = iPosScale.y;
+            let wzBase = iPosScale.z;
+            let scale  = iPosScale.w;
+            let phase  = iMeta.x;
+            let tint   = iMeta.y;
+
+            let dxCam = wxBase - u.camPos.x;
+            let dzCam = wzBase - u.camPos.z;
+            let dist = sqrt(dxCam * dxCam + dzCam * dzCam);
+
+            let nearFade = smoothstep(0.65, 2.2, dist);
+            let farFade  = 1.0 - smoothstep(26.0, 42.0, dist);
+            let visFactor = nearFade * farFade;
+
+            let hRatio = vLocal.y;
+            let wind = sin(u.camPos.w * 2.3 + phase + wxBase * 0.22 + wzBase * 0.18) * 0.26 * scale * hRatio * hRatio;
+            let bladeH = scale * 1.15 * hRatio * (0.25 + 0.75 * visFactor);
+            let bladeW = scale * visFactor;
+
+            let wx = wxBase + vLocal.x * bladeW + vLocal.z * bladeW + wind;
+            let wy = wyBase + bladeH;
+            let wz = wzBase + wind * 0.45;
+
+            let dx = wx - u.camPos.x;
+            let dy = wy - u.camPos.y;
+            let dz = wz - u.camPos.z;
+
+            let cosY = u.camRot.x;
+            let sinY = u.camRot.y;
+            let cosP = u.camRot.z;
+            let sinP = u.camRot.w;
+
+            let rx = dx * cosY - dz * sinY;
+            let rz = dx * sinY + dz * cosY;
+            let ry = dy * cosP - rz * sinP;
+            let tz = dy * sinP + rz * cosP;
+
+            if (tz <= 0.75 || visFactor <= 0.01) {
+              out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+              out.color = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+              return out;
+            }
+
+            let invZ = u.proj.z / tz;
+            let sx = u.proj.x + rx * invZ;
+            let sy = u.proj.y - ry * invZ;
+
+            let ndcX = (sx / (u.proj.x * 2.0)) * 2.0 - 1.0;
+            let ndcY = 1.0 - (sy / (u.proj.y * 2.0)) * 2.0;
+            let depth = clamp(tz / 80.0, 0.0, 0.999);
+
+            out.pos = vec4<f32>(ndcX, ndcY, depth, 1.0);
+            out.viewZ = tz;
+
+            let rainDim = 1.0 - u.tint.w * 0.28;
+            let shade = mix(0.68, 1.08, hRatio);
+            let r = clamp(((0.32 + tint * 0.24) * shade * u.tint.x * rainDim), 0.0, 1.0);
+            let g = clamp(((0.66 + tint * 0.20) * shade * u.tint.y * rainDim), 0.0, 1.0);
+            let b = clamp(((0.20 + tint * 0.10) * shade * u.tint.z * rainDim), 0.0, 1.0);
+            let alpha = clamp(visFactor * 0.95, 0.0, 1.0);
+
+            out.color = vec4<f32>(r * alpha, g * alpha, b * alpha, alpha);
+            return out;
+          }
+
+          @fragment
+          fn fs_main(in : VSOut) -> @location(0) vec4<f32> {
+            if (in.color.a < 0.02) {
+              discard;
+            }
+            let px = clamp(i32(in.pos.x), 0, 255);
+            let py = clamp(i32(in.pos.y), 0, 211);
+            let terrainZ = textureLoad(terrainDepthTex, vec2<i32>(px, py), 0).r;
+            if (in.viewZ > terrainZ + 0.08) {
+              discard;
+            }
+            return in.color;
+          }
+        `
+      });
+
+      const pipeline = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: {
+          module: shaderModule,
+          entryPoint: 'vs_main',
+          buffers: [
+            {
+              arrayStride: 3 * 4,
+              stepMode: 'vertex',
+              attributes: [
+                { shaderLocation: 0, offset: 0, format: 'float32x3' }
+              ]
+            },
+            {
+              arrayStride: 6 * 4,
+              stepMode: 'instance',
+              attributes: [
+                { shaderLocation: 1, offset: 0, format: 'float32x4' },
+                { shaderLocation: 2, offset: 4 * 4, format: 'float32x2' }
+              ]
+            }
+          ]
+        },
+        fragment: {
+          module: shaderModule,
+          entryPoint: 'fs_main',
+          targets: [
+            {
+              format,
+              blend: {
+                color: {
+                  srcFactor: 'one',
+                  dstFactor: 'one-minus-src-alpha',
+                  operation: 'add'
+                },
+                alpha: {
+                  srcFactor: 'one',
+                  dstFactor: 'one-minus-src-alpha',
+                  operation: 'add'
+                }
+              }
+            }
+          ]
+        },
+        primitive: {
+          topology: 'triangle-list',
+          cullMode: 'none'
+        }
+      });
+
+      gpuGrass.device = device;
+      gpuGrass.context = context;
+      gpuGrass.pipeline = pipeline;
+      gpuGrass.bladeBuffer = bladeBuffer;
+      gpuGrass.instanceBuffer = instanceBuffer;
+      gpuGrass.uniformBuffer = uniformBuffer;
+      gpuGrass.depthTex = depthTex;
+      gpuGrass.bindGroup = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: uniformBuffer } },
+          { binding: 1, resource: depthTex.createView() }
+        ]
+      });
+      gpuGrass.ready = true;
+      grassValEl.textContent = '0本 (WebGPU)';
+    } catch (err) {
+      gpuGrass.failed = true;
+      grassValEl.textContent = 'フォールバック中';
+    }
+  }
+
+  function renderWebGPUGrass(cosY, sinY, cosP, sinP, tintR, tintG, tintB, rainInt) {
+    if (!gpuGrass.ready) return;
+
+    const maxDist2 = 42.0 * 42.0;
+    let count = 0;
+    const out = gpuGrass.instanceData;
+
+    for (const ch of chunks.values()) {
+      const gData = ch.grassData;
+      if (!gData || gData.length === 0) continue;
+
+      for (let off = 0; off < gData.length && count < gpuGrass.maxInstances; off += 6) {
+        const wx = gData[off];
+        const wy = gData[off + 1];
+        const wz = gData[off + 2];
+        const dx = wx - cam.x;
+        const dz = wz - cam.z;
+        if (dx * dx + dz * dz > maxDist2) continue;
+
+        const baseIdx = count * 6;
+        out[baseIdx]     = wx;
+        out[baseIdx + 1] = wy;
+        out[baseIdx + 2] = wz;
+        out[baseIdx + 3] = gData[off + 3];
+        out[baseIdx + 4] = gData[off + 4];
+        out[baseIdx + 5] = gData[off + 5];
+        count++;
+      }
+    }
+
+    const u = gpuGrass.uniformArray;
+    u[0] = cam.x; u[1] = cam.y; u[2] = cam.z; u[3] = cloudTime;
+    u[4] = cosY;  u[5] = sinY;  u[6] = cosP;  u[7] = sinP;
+    u[8] = tintR; u[9] = tintG; u[10] = tintB; u[11] = rainInt;
+    u[12] = W * 0.5; u[13] = H * 0.5; u[14] = 170.0; u[15] = 42.0;
+
+    gpuGrass.device.queue.writeBuffer(gpuGrass.uniformBuffer, 0, u);
+    gpuGrass.device.queue.writeTexture(
+      { texture: gpuGrass.depthTex },
+      zBuf,
+      { bytesPerRow: W * 4 },
+      { width: W, height: H, depthOrArrayLayers: 1 }
+    );
+    if (count > 0) {
+      gpuGrass.device.queue.writeBuffer(
+        gpuGrass.instanceBuffer,
+        0,
+        out.subarray(0, count * 6)
+      );
+    }
+
+    const encoder = gpuGrass.device.createCommandEncoder();
+    const view = gpuGrass.context.getCurrentTexture().createView();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{
+        view,
+        clearValue: { r: 0, g: 0, b: 0, a: 0 },
+        loadOp: 'clear',
+        storeOp: 'store'
+      }]
+    });
+
+    if (count > 0) {
+      pass.setPipeline(gpuGrass.pipeline);
+      pass.setBindGroup(0, gpuGrass.bindGroup);
+      pass.setVertexBuffer(0, gpuGrass.bladeBuffer);
+      pass.setVertexBuffer(1, gpuGrass.instanceBuffer);
+      pass.draw(6, count, 0, 0);
+    }
+    pass.end();
+    gpuGrass.device.queue.submit([encoder.finish()]);
+
+    grassValEl.textContent = `${count.toLocaleString()}本 (WebGPU)`;
+  }
+
   function render() {
     zBuf.fill(99999);
 
     const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
     const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
 
-    // 太陽と月が通る同一の「黄道」軌道面を定義（カメラから見て奥へ行く軌道面）
-    // 黄道上の角度 theta に応じて (cos(theta), sin(theta), zDepth) を返す
     const eclipticZ = 0.35;
     const getEclipticDir = (theta) => {
       const x = Math.cos(theta);
@@ -1030,27 +1369,20 @@
       return [x * inv, y * inv, z * inv];
     };
 
-    // 太陽の黄道上角度と方向ベクトル
     const sunAngle = ((timeOfDay - 6.0) / 24.0) * Math.PI * 2.0;
     const [sunX, sunY, sunZ] = getEclipticDir(sunAngle);
 
-    // 2週間（14日）周期で新月〜満月〜新月を繰り返す離角（太陽から90度＝π/2 離れたところが一番細い三日月/下弦の弧）
-    const moonPhase = (((simDays % 14.0) + 14.0) % 14.0) / 14.0; // 0..1 (14日周期)
-    const elongation = moonPhase * Math.PI * 2.0; // 0..2π
+    const moonPhase = (((simDays % 14.0) + 14.0) % 14.0) / 14.0;
+    const elongation = moonPhase * Math.PI * 2.0;
     const moonAngle = sunAngle + elongation;
     const [moonX, moonY, moonZ] = getEclipticDir(moonAngle);
 
-    // 黄道接線方向（月が黄道に沿って進む向き）：d/d(theta) getEclipticDir(theta)
-    let tanX = -Math.sin(sunAngle ? moonAngle : moonAngle);
+    let tanX = -Math.sin(moonAngle);
     let tanY = Math.cos(moonAngle);
     let tanZ = 0;
     const tLen = Math.hypot(tanX, tanY, tanZ) || 1;
     tanX /= tLen; tanY /= tLen; tanZ /= tLen;
 
-    // 月盤のローカル座標系：
-    // 右軸(mr)＝黄道に沿った接線方向（月の弧の向きが黄道に沿う）
-    // カメラ視線方向(mOut)＝月への視線（月盤がカメラ側を向く）
-    // 上軸(mu)＝mOut × mr（黄道面に垂直な法線方向）
     const mrX = tanX, mrY = tanY, mrZ = tanZ;
     const mOutX = -moonX, mOutY = -moonY, mOutZ = -moonZ;
     let muX = mOutY * mrZ - mOutZ * mrY;
@@ -1059,30 +1391,20 @@
     const muLen = Math.hypot(muX, muY, muZ) || 1;
     muX /= muLen; muY /= muLen; muZ /= muLen;
 
-    // 太陽からの離角（0..180度）を計算
-    // ・±45度以内：新月（見えない／光らない）
-    // ・90度：一番細い弧
-    // ・180度：満月
     const elongDegRaw = (((elongation * 180 / Math.PI) % 360) + 360) % 360;
     const absAngleFromSunDeg = elongDegRaw > 180 ? 360 - elongDegRaw : elongDegRaw;
     const sunSideAlongEcliptic = (sunX * mrX + sunY * mrY + sunZ * mrZ) >= 0 ? 1 : -1;
 
-    // 3D球面ライティング用のライト方向 (lx, 0, lz) を離角から決定
-    // ・±45度以内：新月（非表示）
-    // ・90度：後ろ斜め横からの光で一番細い三日月の弧
-    // ・180度：正面からの光で満月
     let lx = 0, lz = 1;
     if (absAngleFromSunDeg <= 45.0) {
       lx = 0; lz = -1;
     } else if (absAngleFromSunDeg <= 90.0) {
-      const t = (absAngleFromSunDeg - 45.0) / 45.0; // 0..1
-      // 45度(半月寄り) -> 90度(一番細い弧: 斜め後ろからの光)
-      const lightAngle = lerp(-0.15, -1.12, t); // rad (0が真横、負が後ろ)
+      const t = (absAngleFromSunDeg - 45.0) / 45.0;
+      const lightAngle = lerp(-0.15, -1.12, t);
       lx = sunSideAlongEcliptic * Math.cos(lightAngle);
       lz = Math.sin(lightAngle);
     } else {
-      const t = (absAngleFromSunDeg - 90.0) / 90.0; // 0..1
-      // 90度(一番細い弧) -> 180度(正面=満月: +π/2)
+      const t = (absAngleFromSunDeg - 90.0) / 90.0;
       const lightAngle = lerp(-1.12, Math.PI * 0.5, t);
       lx = sunSideAlongEcliptic * Math.cos(lightAngle);
       lz = Math.sin(lightAngle);
@@ -1092,11 +1414,9 @@
       x: lx,
       y: 0,
       z: lz,
-      isNewMoon: absAngleFromSunDeg <= 45.0,
-      absAngleFromSunDeg
+      isNewMoon: absAngleFromSunDeg <= 45.0
     };
 
-    // カメラ上空の雲の量をサンプリングして雨の強さを決定
     let cloudSum = 0;
     const sampleOffsets = [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]];
     for (let i = 0; i < sampleOffsets.length; i++) {
@@ -1110,8 +1430,9 @@
       cosY, sinY, cosP, sinP,
       sunX, sunY, sunZ,
       moonX, moonY, moonZ,
-      mrX, mrY, mrZ, muX, muY, muZ, moonPhase, moonSunLocal
+      mrX, mrY, mrZ, muX, muY, muZ, moonSunLocal
     );
+
     const N = CHUNK_SIZE + 1;
     const pxArr = new Float32Array(N * N);
     const pyArr = new Float32Array(N * N);
@@ -1190,7 +1511,6 @@
       }
     }
 
-    // 地形ピクセルに対して時間帯の色調（朝焼け・夕焼け・夜）を適用
     const dayFactor = Math.max(0, Math.min(1, (sunY + 0.12) / 0.45));
     const twilight = Math.max(0, 1.0 - Math.abs(sunY - 0.04) / 0.24) * (sunY > -0.18 ? 1 : 0);
     const tintR = lerp(lerp(0.28, 1.0, dayFactor), 1.15, twilight * 0.7);
@@ -1209,7 +1529,6 @@
       }
     }
 
-    // 太陽のカメラ空間座標とスクリーン投影（眩しさ・レンズフレア用）
     const sDx = sunX * cosY - sunZ * sinY;
     const sDz = sunX * sinY + sunZ * cosY;
     const sDy = sunY * cosP - sDz * sinP;
@@ -1225,11 +1544,9 @@
       const distToCenter = Math.hypot(dirX, dirY);
       const maxRadius = Math.hypot(centerX, centerY);
 
-      // 太陽を正面に捉えたときの眩しさ（画面全体を白っぽく滲ませる）
       const gazeFactor = Math.max(0, 1.0 - distToCenter / (maxRadius * 0.72));
       const glareAmount = Math.pow(gazeFactor, 1.8) * sunVis * 0.42;
 
-      // 画面中央を通る対角線上のゴースト（レンズフレア）位置を事前計算
       const ghosts = [
         { x: centerX - dirX * 0.35, y: centerY - dirY * 0.35, r: 10, str: 0.16, col: [140, 210, 255] },
         { x: centerX - dirX * 0.75, y: centerY - dirY * 0.75, r: 18, str: 0.12, col: [255, 190, 120] },
@@ -1238,7 +1555,7 @@
       ];
       const flareScale = sunVis * (0.35 + 0.65 * Math.max(0, 1.0 - distToCenter / (maxRadius * 1.1)));
 
-      const flareR = lerp(255, 255, twilight);
+      const flareR = 255;
       const flareG = lerp(248, 185, twilight);
       const flareB = lerp(225, 110, twilight);
 
@@ -1252,14 +1569,12 @@
           let g = (c >>> 8) & 255;
           let b = (c >>> 16) & 255;
 
-          // 1. 画面全体の眩しさ（ホワイトベール）
           if (glareAmount > 0.002) {
             r = lerp(r, flareR, glareAmount);
             g = lerp(g, flareG, glareAmount);
             b = lerp(b, flareB, glareAmount);
           }
 
-          // 2. 太陽周辺ハロ＆水平ストリーク
           const dxSun = px - sunSx;
           const dSun = Math.hypot(dxSun, dySun);
           if (dSun < 64 && flareScale > 0.01) {
@@ -1273,7 +1588,6 @@
             b += flareB * add;
           }
 
-          // 3. ゴースト（レンズ内の反射像）
           if (flareScale > 0.01) {
             for (let k = 0; k < ghosts.length; k++) {
               const gh = ghosts[k];
@@ -1295,7 +1609,6 @@
       }
     }
 
-    // 雨天時のしっとりした色調補正と雨粒の描画
     if (rainIntensity > 0.03) {
       const dim = 1.0 - rainIntensity * 0.28;
       for (let i = 0; i < W * H; i++) {
@@ -1310,7 +1623,7 @@
       for (let i = 0; i < activeDrops; i++) {
         const d = rainDrops[i];
         d.y += d.speed;
-        d.x -= 0.9; // 少し斜めに降らせる
+        d.x -= 0.9;
         if (d.y >= H) { d.y -= H; d.x = Math.random() * W; }
         if (d.x < 0) d.x += W;
 
@@ -1332,13 +1645,11 @@
     }
 
     ctx.putImageData(imgData, 0, 0);
-
-    // 画面上部に現在向いている方角のコンパスバーを更新（DOMオーバーレイで常時安定表示）
+    renderWebGPUGrass(cosY, sinY, cosP, sinP, tintR, tintG, tintB, rainIntensity);
     updateCompassHud(cam.yaw);
   }
 
   function getHeadingInfo(yaw) {
-    // yaw=0 が +Z (北)、yaw=+PI/2 が +X (東) の座標系に合わせる
     const deg = (((yaw * 180 / Math.PI) % 360) + 360) % 360;
     const dirs = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
     const idx = Math.round(deg / 45) % 8;
@@ -1385,7 +1696,6 @@
     }
   }
 
-  // --- 入力制御 (選択バイブ完全抑止) ---
   window.addEventListener('contextmenu', e => e.preventDefault(), { passive: false });
   document.addEventListener('selectstart', e => e.preventDefault());
 
@@ -1509,6 +1819,7 @@
     requestAnimationFrame(loop);
   }
 
+  initWebGPUGrass();
   updateChunks();
   requestAnimationFrame(loop);
 })();
