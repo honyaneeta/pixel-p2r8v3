@@ -379,7 +379,7 @@
     if (minX > maxX || minY > maxY) return;
 
     const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (area <= 0.001) return;
+    if (Math.abs(area) <= 0.001) return;
     const invArea = 1.0 / area;
 
     for (let py = minY; py <= maxY; py++) {
@@ -455,6 +455,20 @@
   }
 
 
+  function pushOutwardTri(tris, a, b, c, outHint, col) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const dot = nx * outHint[0] + ny * outHint[1] + nz * outHint[2];
+    if (dot >= 0) {
+      tris.push([a, b, c, col]);
+    } else {
+      tris.push([a, c, b, col]);
+    }
+  }
+
   function addTriPrismRoof(tris, cx, cy, cz, sx, sy, sz, rgb, alongZ) {
     const hx = sx * 0.5, hz = sz * 0.5;
     const x0 = cx - hx, x1 = cx + hx, y0 = cy, y1 = cy + sy, z0 = cz - hz, z1 = cz + hz;
@@ -462,17 +476,19 @@
     const cTop2 = shadeColor(rgb[0], rgb[1], rgb[2], 0.80);
     const cGable = shadeColor(rgb[0], rgb[1], rgb[2], 0.70);
     if (alongZ) {
-      // 棟がZ軸方向
-      tris.push([[x0,y0,z0],[cx,y1,z0],[cx,y1,z1], cTop1], [[x0,y0,z0],[cx,y1,z1],[x0,y0,z1], cTop1]);
-      tris.push([[cx,y1,z0],[x1,y0,z0],[x1,y0,z1], cTop2], [[cx,y1,z0],[x1,y0,z1],[cx,y1,z1], cTop2]);
-      tris.push([[x0,y0,z0],[x1,y0,z0],[cx,y1,z0], cGable]);
-      tris.push([[x1,y0,z1],[x0,y0,z1],[cx,y1,z1], cGable]);
+      pushOutwardTri(tris, [x0,y0,z0], [cx,y1,z0], [cx,y1,z1], [-0.7, 0.7, 0], cTop1);
+      pushOutwardTri(tris, [x0,y0,z0], [cx,y1,z1], [x0,y0,z1], [-0.7, 0.7, 0], cTop1);
+      pushOutwardTri(tris, [cx,y1,z0], [x1,y0,z0], [x1,y0,z1], [0.7, 0.7, 0], cTop2);
+      pushOutwardTri(tris, [cx,y1,z0], [x1,y0,z1], [cx,y1,z1], [0.7, 0.7, 0], cTop2);
+      pushOutwardTri(tris, [x0,y0,z0], [x1,y0,z0], [cx,y1,z0], [0, 0.2, -1], cGable);
+      pushOutwardTri(tris, [x0,y0,z1], [cx,y1,z1], [x1,y0,z1], [0, 0.2, 1], cGable);
     } else {
-      // 棟がX軸方向
-      tris.push([[x0,y0,z0],[x1,y0,z0],[x1,y1,cz], cTop1], [[x0,y0,z0],[x1,y1,cz],[x0,y1,cz], cTop1]);
-      tris.push([[x0,y1,cz],[x1,y1,cz],[x1,y0,z1], cTop2], [[x0,y1,cz],[x1,y0,z1],[x0,y0,z1], cTop2]);
-      tris.push([[x0,y0,z1],[x0,y0,z0],[x0,y1,cz], cGable]);
-      tris.push([[x1,y0,z0],[x1,y0,z1],[x1,y1,cz], cGable]);
+      pushOutwardTri(tris, [x0,y0,z0], [x1,y0,z0], [x1,y1,cz], [0, 0.7, -0.7], cTop1);
+      pushOutwardTri(tris, [x0,y0,z0], [x1,y1,cz], [x0,y1,cz], [0, 0.7, -0.7], cTop1);
+      pushOutwardTri(tris, [x0,y1,cz], [x1,y1,cz], [x1,y0,z1], [0, 0.7, 0.7], cTop2);
+      pushOutwardTri(tris, [x0,y1,cz], [x1,y0,z1], [x0,y0,z1], [0, 0.7, 0.7], cTop2);
+      pushOutwardTri(tris, [x0,y0,z1], [x0,y0,z0], [x0,y1,cz], [-1, 0.2, 0], cGable);
+      pushOutwardTri(tris, [x1,y0,z0], [x1,y0,z1], [x1,y1,cz], [1, 0.2, 0], cGable);
     }
   }
 
@@ -786,7 +802,7 @@
     if (minX > maxX || minY > maxY) return;
 
     const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (area <= 0.001) return;
+    if (Math.abs(area) <= 0.001) return;
     const invArea = 1.0 / area;
 
     for (let py = minY; py <= maxY; py++) {
