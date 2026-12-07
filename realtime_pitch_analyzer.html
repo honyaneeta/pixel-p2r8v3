@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアルタイム音階アナライザー (YIN法ピッチ検出)</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --good: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 820px;
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .setting-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.6);
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .setting-box input[type="number"] {
+      width: 60px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-align: center;
+      outline: none;
+    }
+
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px var(--accent-glow);
+    }
+
+    button.active {
+      background: var(--bad);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(248, 113, 113, 0.35);
+    }
+
+    .readout-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .readout-box {
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 14px;
+      padding: 20px;
+      text-align: center;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .note-display {
+      font-size: 3.6rem;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--accent);
+      min-height: 4rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .freq-display {
+      font-size: 2.2rem;
+      font-weight: 700;
+      line-height: 1.2;
+      min-height: 4rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sub-info {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      min-height: 1.1rem;
+    }
+
+    .cents-meter {
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .cents-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .cents-bar-bg {
+      position: relative;
+      height: 12px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .cents-center-line {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.4);
+      transform: translateX(-50%);
+      z-index: 2;
+    }
+
+    .cents-indicator {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--good);
+      transform: translate(-50%, -50%);
+      transition: left 0.08s ease-out, background 0.15s ease;
+      z-index: 3;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .canvas-wrapper {
+      background: rgba(15, 23, 42, 0.8);
+      border-radius: 14px;
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    canvas {
+      width: 100%;
+      height: 240px;
+      display: block;
+    }
+
+    .status {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      .readout-grid {
+        grid-template-columns: 1fr;
+      }
+      .note-display {
+        font-size: 2.8rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>リアルタイム音階アナライザー (YIN法)</h1>
+      <div class="controls">
+        <label class="setting-box" title="低いほど厳密に一致した周期のみを検出します（標準: 0.15）">
+          YIN閾値:
+          <input type="number" id="yinThresholdInput" value="0.15" min="0.05" max="0.40" step="0.01" />
+        </label>
+        <label class="setting-box">
+          基準 A4:
+          <input type="number" id="a4Input" value="440" min="400" max="480" step="1" />
+          Hz
+        </label>
+        <button id="toggleBtn">マイク開始</button>
+      </div>
+    </header>
+
+    <div class="readout-grid">
+      <div class="readout-box">
+        <div class="label">検出された音階</div>
+        <div class="note-display" id="noteDisplay">--</div>
+        <div class="sub-info" id="probabilityInfo"></div>
+      </div>
+      <div class="readout-box">
+        <div class="label">検出周波数 (YIN基本周期)</div>
+        <div class="freq-display" id="freqDisplay">-- Hz</div>
+        <div class="sub-info" id="rmsInfo"></div>
+      </div>
+    </div>
+
+    <div class="cents-meter">
+      <div class="cents-header">
+        <span>-50 cents (低い)</span>
+        <span id="centsText">0 cents</span>
+        <span>+50 cents (高い)</span>
+      </div>
+      <div class="cents-bar-bg">
+        <div class="cents-center-line"></div>
+        <div class="cents-indicator" id="centsIndicator"></div>
+      </div>
+    </div>
+
+    <div class="canvas-wrapper">
+      <canvas id="spectrumCanvas"></canvas>
+    </div>
+
+    <div class="status" id="statusText">「マイク開始」を押して音声入力を許可してください。</div>
+  </div>
+
+  <script>
+    const toggleBtn = document.getElementById("toggleBtn");
+    const a4Input = document.getElementById("a4Input");
+    const yinThresholdInput = document.getElementById("yinThresholdInput");
+    const noteDisplay = document.getElementById("noteDisplay");
+    const probabilityInfo = document.getElementById("probabilityInfo");
+    const freqDisplay = document.getElementById("freqDisplay");
+    const rmsInfo = document.getElementById("rmsInfo");
+    const centsText = document.getElementById("centsText");
+    const centsIndicator = document.getElementById("centsIndicator");
+    const statusText = document.getElementById("statusText");
+    const canvas = document.getElementById("spectrumCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+    let audioCtx = null;
+    let analyser = null;
+    let micStream = null;
+    let animationId = null;
+    let isRunning = false;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function freqToNote(freq, a4) {
+      const midi = 69 + 12 * Math.log2(freq / a4);
+      const nearestMidi = Math.round(midi);
+      const cents = Math.round((midi - nearestMidi) * 100);
+      const noteName = NOTE_NAMES[((nearestMidi % 12) + 12) % 12];
+      const octave = Math.floor(nearestMidi / 12) - 1;
+      return {
+        label: `${noteName}${octave}`,
+        cents: cents
+      };
+    }
+
+    /**
+     * YIN法による基本周波数検出
+     * 1. 差分関数 d(tau)
+     * 2. 累積平均正規化差分関数 d'(tau) (CMNDF)
+     * 3. 絶対閾値判定（最初の谷を選ぶことでオクターブ飛びを強力に抑制）
+     * 4. 放物線補間による高精度化
+     */
+    function detectPitchYIN(buffer, sampleRate, threshold = 0.15) {
+      const bufferSize = buffer.length;
+      let rms = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        rms += buffer[i] * buffer[i];
+      }
+      rms = Math.sqrt(rms / bufferSize);
+
+      // 無音・微小ノイズの足切り
+      if (rms < 0.008) {
+        return null;
+      }
+
+      const halfBufferSize = Math.floor(bufferSize / 2);
+      const minLag = Math.max(2, Math.floor(sampleRate / 2000)); // 上限 2000Hz
+      const maxLag = Math.min(halfBufferSize - 1, Math.ceil(sampleRate / 40)); // 下限 40Hz
+
+      const yinBuffer = new Float32Array(maxLag + 1);
+      yinBuffer[0] = 1;
+
+      let runningSum = 0;
+
+      // ステップ1 & 2: 差分関数と累積平均正規化差分関数 (CMNDF)
+      for (let tau = 1; tau <= maxLag; tau++) {
+        let diffSum = 0;
+        for (let i = 0; i < halfBufferSize; i++) {
+          const delta = buffer[i] - buffer[i + tau];
+          diffSum += delta * delta;
+        }
+        runningSum += diffSum;
+        if (runningSum === 0) {
+          yinBuffer[tau] = 1;
+        } else {
+          yinBuffer[tau] = diffSum * tau / runningSum;
+        }
+      }
+
+      // ステップ3: 絶対閾値 (threshold) を下回る最初の局所最小値（谷）を探索
+      let tauEstimate = -1;
+      for (let tau = minLag; tau <= maxLag; tau++) {
+        if (yinBuffer[tau] < threshold) {
+          while (tau + 1 <= maxLag && yinBuffer[tau + 1] < yinBuffer[tau]) {
+            tau++;
+          }
+          tauEstimate = tau;
+          break;
+        }
+      }
+
+      // 閾値未満が見つからない場合は、最小値（ただし一定の信頼度がある場合のみ）を採用
+      if (tauEstimate === -1) {
+        let minVal = 1;
+        let minTau = -1;
+        for (let tau = minLag; tau <= maxLag; tau++) {
+          if (yinBuffer[tau] < minVal) {
+            minVal = yinBuffer[tau];
+            minTau = tau;
+          }
+        }
+        if (minVal < 0.35 && minTau !== -1) {
+          tauEstimate = minTau;
+        } else {
+          return null;
+        }
+      }
+
+      // ステップ4: 放物線補間（Parabolic Interpolation）
+      let betterTau = tauEstimate;
+      if (tauEstimate > 1 && tauEstimate < maxLag) {
+        const s0 = yinBuffer[tauEstimate - 1];
+        const s1 = yinBuffer[tauEstimate];
+        const s2 = yinBuffer[tauEstimate + 1];
+        const denom = 2 * (2 * s1 - s2 - s0);
+        if (denom !== 0) {
+          betterTau = tauEstimate + (s2 - s0) / denom;
+        }
+      }
+
+      const freq = sampleRate / betterTau;
+      const probability = Math.max(0, Math.min(1, 1 - yinBuffer[tauEstimate]));
+
+      return {
+        freq,
+        probability,
+        rms
+      };
+    }
+
+    function drawSpectrum(freqData, sampleRate, fftSize, detectedFreq) {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      ctx.clearRect(0, 0, width, height);
+
+      const binWidth = sampleRate / fftSize;
+      const maxDisplayFreq = 2500;
+      const maxBin = Math.min(freqData.length, Math.ceil(maxDisplayFreq / binWidth));
+
+      const barWidth = width / maxBin;
+      const minDb = -90;
+      const maxDb = -10;
+
+      for (let i = 0; i < maxBin; i++) {
+        const db = freqData[i];
+        const norm = Math.max(0, Math.min(1, (db - minDb) / (maxDb - minDb)));
+        const barHeight = norm * (height - 20);
+
+        const hue = 195 + norm * 30;
+        ctx.fillStyle = `hsla(${hue}, 90%, 60%, 0.85)`;
+        ctx.fillRect(i * barWidth, height - barHeight, Math.max(1, barWidth - 0.5), barHeight);
+      }
+
+      if (detectedFreq && detectedFreq <= maxDisplayFreq) {
+        const x = (detectedFreq / maxDisplayFreq) * width;
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+    }
+
+    function update() {
+      if (!isRunning) return;
+
+      const timeData = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(timeData);
+
+      const freqData = new Float32Array(analyser.frequencyBinCount);
+      analyser.getFloatFrequencyData(freqData);
+
+      const threshold = parseFloat(yinThresholdInput.value) || 0.15;
+      const result = detectPitchYIN(timeData, audioCtx.sampleRate, threshold);
+
+      drawSpectrum(
+        freqData,
+        audioCtx.sampleRate,
+        analyser.fftSize,
+        result ? result.freq : null
+      );
+
+      const a4 = parseFloat(a4Input.value) || 440;
+
+      if (result) {
+        const note = freqToNote(result.freq, a4);
+        noteDisplay.textContent = note.label;
+        freqDisplay.textContent = `${result.freq.toFixed(1)} Hz`;
+        probabilityInfo.textContent = `信頼度: ${(result.probability * 100).toFixed(0)}%`;
+        rmsInfo.textContent = `音量レベル: ${(result.rms * 100).toFixed(1)}`;
+
+        const clampedCents = Math.max(-50, Math.min(50, note.cents));
+        const percent = 50 + clampedCents;
+        centsIndicator.style.left = `${percent}%`;
+        centsText.textContent = `${note.cents > 0 ? "+" : ""}${note.cents} cents`;
+
+        if (Math.abs(note.cents) <= 10) {
+          centsIndicator.style.background = "var(--good)";
+        } else if (Math.abs(note.cents) <= 25) {
+          centsIndicator.style.background = "var(--warn)";
+        } else {
+          centsIndicator.style.background = "var(--bad)";
+        }
+      } else {
+        noteDisplay.textContent = "--";
+        freqDisplay.textContent = "-- Hz";
+        probabilityInfo.textContent = "";
+        rmsInfo.textContent = "";
+        centsText.textContent = "0 cents";
+        centsIndicator.style.left = "50%";
+        centsIndicator.style.background = "var(--text-muted)";
+      }
+
+      animationId = requestAnimationFrame(update);
+    }
+
+    async function start() {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(micStream);
+
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 4096;
+        analyser.smoothingTimeConstant = 0.8;
+
+        source.connect(analyser);
+
+        isRunning = true;
+        toggleBtn.textContent = "停止";
+        toggleBtn.classList.add("active");
+        statusText.textContent = `解析中... (サンプルレート: ${audioCtx.sampleRate} Hz / YIN法ピッチ検出)`;
+        update();
+      } catch (err) {
+        statusText.textContent = "マイクへのアクセスが拒否されたか、利用できません: " + err.message;
+      }
+    }
+
+    function stop() {
+      isRunning = false;
+      if (animationId) cancelAnimationFrame(animationId);
+      if (micStream) {
+        micStream.getTracks().forEach(track => track.stop());
+        micStream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      toggleBtn.textContent = "マイク開始";
+      toggleBtn.classList.remove("active");
+      statusText.textContent = "停止しました。";
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      if (isRunning) {
+        stop();
+      } else {
+        start();
+      }
+    });
+  </script>
+</body>
+</html>

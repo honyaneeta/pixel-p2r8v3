@@ -1,0 +1,2800 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rubber Puzzle</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    background-color: #16181d;
+    color: #eee;
+    font-family: 'Courier New', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 8px;
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas {
+    width: 100%;
+    max-width: 768px;
+    aspect-ratio: 4 / 3;
+    height: auto;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 3px solid #3a404d;
+    box-shadow: 0 0 24px rgba(0,0,0,0.6);
+    background: #4fa4ff;
+  }
+  .hud {
+    margin-top: 8px;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #bbb;
+  }
+  .key {
+    background: #2a2e38;
+    border: 1px solid #555;
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #fff;
+    font-weight: bold;
+  }
+  .controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    max-width: 768px;
+    margin-top: 12px;
+    padding: 0 12px;
+    touch-action: none;
+  }
+  .stick-base {
+    position: relative;
+    flex-shrink: 0;
+    width: 96px;
+    height: 96px;
+    margin-left: 20px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    touch-action: none;
+  }
+  .stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 40px;
+    height: 40px;
+    margin-left: -20px;
+    margin-top: -20px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    pointer-events: none;
+  }
+  .btn-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .cam-stick-base {
+    position: relative;
+    flex-shrink: 0;
+    width: 68px;
+    height: 68px;
+    margin-top: -28px;
+    border-radius: 50%;
+    background: rgba(120, 200, 255, 0.12);
+    border: 2px solid rgba(120, 200, 255, 0.42);
+    touch-action: none;
+  }
+  .cam-stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 30px;
+    height: 30px;
+    margin-left: -15px;
+    margin-top: -15px;
+    border-radius: 50%;
+    background: rgba(120, 200, 255, 0.48);
+    border: 2px solid rgba(200, 235, 255, 0.85);
+    pointer-events: none;
+  }
+  .vbtn {
+    flex-shrink: 0;
+    margin-top: 24px;
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  .vbtn.active {
+    background: rgba(255, 255, 255, 0.38);
+    transform: scale(0.95);
+  }
+  .vbtn-light {
+    border-color: rgba(255, 230, 90, 0.7);
+    color: #ffe65a;
+  }
+  .vbtn-light.active {
+    background: rgba(255, 230, 90, 0.38);
+  }
+  .vbtn-restart {
+    width: 64px;
+    height: 40px;
+    border-radius: 20px;
+    border-color: rgba(255, 120, 120, 0.6);
+    color: #ff9e9e;
+    font-size: 11px;
+  }
+  .vbtn-restart.active {
+    background: rgba(255, 120, 120, 0.35);
+  }
+  .tuner-wrap {
+    width: 100%;
+    max-width: 768px;
+    margin-top: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid #3a404d;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #ccc;
+  }
+  .tuner-wrap summary {
+    padding: 6px 12px;
+    cursor: pointer;
+    font-weight: bold;
+    color: #ddd;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    touch-action: manipulation;
+  }
+  .tuner-wrap summary::-webkit-details-marker {
+    display: none;
+  }
+  .tuner-wrap summary::after {
+    content: '▼ 開く';
+    font-size: 10px;
+    color: #4fa4ff;
+  }
+  .tuner-wrap[open] summary::after {
+    content: '▲ 閉じる';
+  }
+  .tuner {
+    padding: 8px 12px;
+    border-top: 1px solid #3a404d;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 6px 14px;
+  }
+  .tuner-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tuner-row label {
+    white-space: nowrap;
+  }
+  .tuner-row input[type="range"] {
+    flex: 1;
+    touch-action: pan-x;
+    accent-color: #4fa4ff;
+    cursor: pointer;
+  }
+  .tuner-val {
+    width: 34px;
+    text-align: right;
+    color: #fff;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="256" height="192"></canvas>
+
+<div class="controls">
+  <div class="stick-base" id="stickBase">
+    <div class="stick-knob" id="stickKnob"></div>
+  </div>
+  <div class="btn-group">
+    <div class="vbtn vbtn-restart" id="btnRestart">RESTART</div>
+    <div class="cam-stick-base" id="camStickBase">
+      <div class="cam-stick-knob" id="camStickKnob"></div>
+    </div>
+    <div class="vbtn" id="btnJump">JUMP</div>
+  </div>
+</div>
+
+<details class="tuner-wrap">
+  <summary>パラメータ調整</summary>
+  <div class="tuner">
+  <div class="tuner-row">
+    <label>基本バウンド</label>
+    <input type="range" id="pBaseMin" min="4.0" max="13.0" step="0.2" value="11.0">
+    <span class="tuner-val" id="vBaseMin">11.0</span>
+  </div>
+  <div class="tuner-row">
+    <label>最大バウンド</label>
+    <input type="range" id="pBaseMax" min="6.0" max="16.0" step="0.2" value="13.0">
+    <span class="tuner-val" id="vBaseMax">13.0</span>
+  </div>
+  <div class="tuner-row">
+    <label>ブースト加算</label>
+    <input type="range" id="pBoostStep" min="0.5" max="4.0" step="0.1" value="2.0">
+    <span class="tuner-val" id="vBoostStep">2.0</span>
+  </div>
+  <div class="tuner-row">
+    <label>バネの強さ</label>
+    <input type="range" id="pSpringK" min="40" max="200" step="5" value="75">
+    <span class="tuner-val" id="vSpringK">75</span>
+  </div>
+  <div class="tuner-row">
+    <label>沈み込み時間</label>
+    <input type="range" id="pSinkDur" min="0.10" max="0.35" step="0.01" value="0.25">
+    <span class="tuner-val" id="vSinkDur">0.25</span>
+  </div>
+  <div class="tuner-row">
+    <label>バネの維持率</label>
+    <input type="range" id="pDamping" min="0.850" max="0.998" step="0.002" value="0.992">
+    <span class="tuner-val" id="vDamping">0.992</span>
+  </div>
+  <div class="tuner-row">
+    <label>ライト広がり</label>
+    <input type="range" id="pLightSpread" min="0.25" max="1.20" step="0.05" value="0.60">
+    <span class="tuner-val" id="vLightSpread">0.60</span>
+  </div>
+  <div class="tuner-row">
+    <label>平坦化強さ</label>
+    <input type="range" id="pSmoothStrength" min="0.00" max="1.00" step="0.05" value="0.35">
+    <span class="tuner-val" id="vSmoothStrength">0.35</span>
+  </div>
+  <div class="tuner-row">
+    <label>平坦化範囲</label>
+    <input type="range" id="pSmoothRadius" min="1.0" max="6.0" step="0.2" value="3.0">
+    <span class="tuner-val" id="vSmoothRadius">3.0</span>
+  </div>
+</div>
+</details>
+
+<div class="hud">
+  <div><span class="key">WASD / 矢印</span> 移動 &nbsp;|&nbsp; <span class="key">SPACE</span> ジャンプ(沈み込み中で大ジャンプ) &nbsp;|&nbsp; <span class="key">Gamepad</span> 左スティック/十字:移動・右スティック:カメラ・A/B:ジャンプ・START:リスタート &nbsp;|&nbsp; 3回跳ねて上層に穴を開け、建物を下層へ落としてゴール高台へ登ろう！</div>
+  <div id="status">STAGE 1: 多段レイヤーパズル | ゴール：最奥・高台のスター</div>
+</div>
+
+<script>
+const W = 256;
+const H = 192;
+
+// 調整用パラメータ
+const params = {
+  baseMin: 11.0,
+  baseMax: 13.0,
+  boostStep: 2.0,
+  springK: 75,
+  sinkDur: 0.25,
+  damping: 0.992,
+  lightSpread: 0.60,
+  smoothStrength: 0.35,
+  smoothRadius: 3.0
+};
+
+function bindSlider(id, valId, key, fixed) {
+  const el = document.getElementById(id);
+  const valEl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    params[key] = parseFloat(el.value);
+    valEl.textContent = params[key].toFixed(fixed);
+    if (key === 'sinkDur') player.sinkDuration = params.sinkDur;
+  });
+}
+bindSlider('pBaseMin', 'vBaseMin', 'baseMin', 1);
+bindSlider('pBaseMax', 'vBaseMax', 'baseMax', 1);
+bindSlider('pBoostStep', 'vBoostStep', 'boostStep', 1);
+bindSlider('pSpringK', 'vSpringK', 'springK', 0);
+bindSlider('pSinkDur', 'vSinkDur', 'sinkDur', 2);
+bindSlider('pDamping', 'vDamping', 'damping', 3);
+bindSlider('pLightSpread', 'vLightSpread', 'lightSpread', 2);
+bindSlider('pSmoothStrength', 'vSmoothStrength', 'smoothStrength', 2);
+bindSlider('pSmoothRadius', 'vSmoothRadius', 'smoothRadius', 1);
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+const imgData = ctx.createImageData(W, H);
+const buf32 = new Uint32Array(imgData.data.buffer);
+const zBuf = new Float32Array(W * H);
+
+// キーボード入力
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// バーチャルコントローラー入力
+const vInput = { x: 0, z: 0, camX: 0, camY: 0, jump: false, light: false };
+const stickBase = document.getElementById('stickBase');
+const stickKnob = document.getElementById('stickKnob');
+const btnJump = document.getElementById('btnJump');
+
+let stickTouchId = null;
+const maxStickR = 30;
+let stickCenterX = 0;
+let stickCenterY = 0;
+let targetBaseX = 0;
+let targetBaseY = 0;
+let visBaseX = 0;
+let visBaseY = 0;
+let knobDx = 0;
+let knobDy = 0;
+
+function updateStickVisual(dt) {
+  const lerp = 1 - Math.pow(0.0005, dt);
+  visBaseX += (targetBaseX - visBaseX) * lerp;
+  visBaseY += (targetBaseY - visBaseY) * lerp;
+  if (Math.abs(targetBaseX - visBaseX) < 0.05) visBaseX = targetBaseX;
+  if (Math.abs(targetBaseY - visBaseY) < 0.05) visBaseY = targetBaseY;
+
+  stickBase.style.transform = `translate(${visBaseX.toFixed(2)}px, ${visBaseY.toFixed(2)}px)`;
+  const kOffX = (targetBaseX - visBaseX) + knobDx;
+  const kOffY = (targetBaseY - visBaseY) + knobDy;
+  stickKnob.style.transform = `translate(${kOffX.toFixed(2)}px, ${kOffY.toFixed(2)}px)`;
+}
+
+function updateStick(clientX, clientY) {
+  let dx = clientX - stickCenterX;
+  let dy = clientY - stickCenterY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxStickR) {
+    dx = (dx / dist) * maxStickR;
+    dy = (dy / dist) * maxStickR;
+  }
+  knobDx = dx;
+  knobDy = dy;
+  vInput.x = dx / maxStickR;
+  vInput.z = -dy / maxStickR;
+}
+
+function resetStick() {
+  stickTouchId = null;
+  targetBaseX = 0;
+  targetBaseY = 0;
+  knobDx = 0;
+  knobDy = 0;
+  vInput.x = 0;
+  vInput.z = 0;
+}
+
+stickBase.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (stickTouchId !== null) {
+    // すでに別の有効なタッチが残っているか確認し、無ければリセット
+    let stillActive = false;
+    for (const t of e.touches) {
+      if (t.identifier === stickTouchId) {
+        stillActive = true;
+        break;
+      }
+    }
+    if (!stillActive) resetStick();
+  }
+  if (stickTouchId === null && e.changedTouches.length > 0) {
+    const t = e.changedTouches[0];
+    stickTouchId = t.identifier;
+    const rect = stickBase.getBoundingClientRect();
+    const homeCx = (rect.left + rect.width * 0.5) - visBaseX;
+    const homeCy = (rect.top + rect.height * 0.5) - visBaseY;
+    stickCenterX = t.clientX;
+    stickCenterY = t.clientY;
+    targetBaseX = stickCenterX - homeCx;
+    targetBaseY = stickCenterY - homeCy;
+    updateStick(t.clientX, t.clientY);
+  }
+}, { passive: false });
+
+window.addEventListener('touchmove', e => {
+  if (stickTouchId === null) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) {
+      updateStick(t.clientX, t.clientY);
+      break;
+    }
+  }
+}, { passive: true });
+
+window.addEventListener('touchend', e => {
+  if (stickTouchId === null) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) {
+      resetStick();
+      break;
+    }
+  }
+}, { passive: true });
+
+window.addEventListener('touchcancel', e => {
+  if (stickTouchId === null) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickTouchId) {
+      resetStick();
+      break;
+    }
+  }
+}, { passive: true });
+
+function bindButton(el, prop) {
+  el.addEventListener('touchstart', e => {
+    e.preventDefault();
+    vInput[prop] = true;
+    el.classList.add('active');
+  }, { passive: false });
+  const off = e => {
+    e.preventDefault();
+    vInput[prop] = false;
+    el.classList.remove('active');
+  };
+  el.addEventListener('touchend', off, { passive: false });
+  el.addEventListener('touchcancel', off, { passive: false });
+}
+bindButton(btnJump, 'jump');
+
+// 右スティック（カメラ操作用・小さめ）
+const camStickBase = document.getElementById('camStickBase');
+const camStickKnob = document.getElementById('camStickKnob');
+let camStickTouchId = null;
+const maxCamStickR = 22;
+let camStickCenterX = 0;
+let camStickCenterY = 0;
+
+function updateCamStick(clientX, clientY) {
+  let dx = clientX - camStickCenterX;
+  let dy = clientY - camStickCenterY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxCamStickR) {
+    dx = (dx / dist) * maxCamStickR;
+    dy = (dy / dist) * maxCamStickR;
+  }
+  camStickKnob.style.transform = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px)`;
+  vInput.camX = dx / maxCamStickR;
+  vInput.camY = dy / maxCamStickR;
+}
+
+function resetCamStick() {
+  camStickTouchId = null;
+  camStickKnob.style.transform = 'translate(0px, 0px)';
+  vInput.camX = 0;
+  vInput.camY = 0;
+}
+
+camStickBase.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (camStickTouchId === null && e.changedTouches.length > 0) {
+    const t = e.changedTouches[0];
+    camStickTouchId = t.identifier;
+    const rect = camStickBase.getBoundingClientRect();
+    camStickCenterX = rect.left + rect.width * 0.5;
+    camStickCenterY = rect.top + rect.height * 0.5;
+    updateCamStick(t.clientX, t.clientY);
+  }
+}, { passive: false });
+
+camStickBase.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === camStickTouchId) {
+      updateCamStick(t.clientX, t.clientY);
+      break;
+    }
+  }
+}, { passive: false });
+
+camStickBase.addEventListener('touchend', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === camStickTouchId) {
+      resetCamStick();
+      break;
+    }
+  }
+}, { passive: false });
+
+camStickBase.addEventListener('touchcancel', e => {
+  e.preventDefault();
+  resetCamStick();
+}, { passive: false });
+
+const btnRestart = document.getElementById('btnRestart');
+function resetGame() {
+  for (const v of verts) {
+    v.y = v.initY;
+    v.baseY = v.initY;
+    v.peakY = v.initY;
+    v.vy = 0;
+    v.rubber = 0;
+    v.bounces = 0;
+    v.hole = false;
+  }
+  for (const b of buildings) {
+    b.x = b.initX;
+    b.y = b.initY;
+    b.z = b.initZ;
+    b.vx = 0;
+    b.vy = 0;
+    b.vz = 0;
+    b.rx = 0;
+    b.ry = 0;
+    b.rz = 0;
+    b.vrx = 0;
+    b.vry = 0;
+    b.vrz = 0;
+    b.layer = b.initLayer;
+    b.detached = false;
+    b.rubber = 0;
+    b.squash = 1.0;
+    b.squashV = 0;
+    b.bend = 0; b.bendV = 0; b.bendX = 0; b.bendZ = 0; b.trampolineActive = false;
+  }
+  for (const c of clouds) {
+    c.x = c.initX;
+    c.y = c.initY;
+    c.z = c.initZ;
+    c.vx = 0; c.vy = 0; c.vz = 0;
+    c.rx = 0; c.ry = 0; c.rz = 0;
+    c.vrx = 0; c.vry = 0; c.vrz = 0;
+    c.rubber = 0;
+    c.falling = false;
+    c.squash = 1.0;
+    c.squashV = 0;
+    c.bend = 0; c.bendV = 0; c.bendX = 0; c.bendZ = 0; c.trampolineActive = false;
+  }
+  player.x = 0;
+  player.z = -6.0;
+  player.y = UP_Y;
+  player.hasStarted = false;
+  goal.cleared = false;
+  document.getElementById('status').textContent = 'STAGE 1: 多段レイヤーパズル | ゴール：最奥・高台のスター';
+  player.vx = 0;
+  player.vy = 0;
+  player.vz = 0;
+  player.yaw = 0;
+  player.onGround = true;
+  player.animTimer = 0;
+  player.isMoving = false;
+  player.lightOn = false;
+  player.layer = 'upper';
+  player.sinkLayer = 'upper';
+  player.trampolineState = 'none';
+  player.prevSurfaceVy = 0;
+  player.sinkImpactVy = 0;
+  player.sinkObj = null;
+  player.boostJump = false;
+  player.boostChain = 0;
+  player.prevJumpPressed = false;
+  player.isFlipping = false;
+  player.flipAngle = 0;
+  boostParticles.length = 0;
+  smokeParticles.length = 0;
+  flyingFloorFlaps.length = 0;
+  camShake = 0;
+  camShakeX = 0;
+  camShakeY = 0;
+  camShakeTime = 0;
+  cam.lookX = 0;
+  cam.lookY = UP_Y + 1.2;
+  cam.lookZ = -6.0;
+  cam.x = 0;
+  cam.y = UP_Y + 1.2 + Math.sin(0.45) * 12.6;
+  cam.z = -6.0 - Math.cos(0.45) * 12.6;
+  cam.yaw = 0;
+  cam.pitch = 0.45;
+}
+btnRestart.addEventListener('touchstart', e => {
+  e.preventDefault();
+  btnRestart.classList.add('active');
+  resetGame();
+}, { passive: false });
+const offRestart = e => {
+  e.preventDefault();
+  btnRestart.classList.remove('active');
+};
+btnRestart.addEventListener('touchend', offRestart, { passive: false });
+btnRestart.addEventListener('touchcancel', offRestart, { passive: false });
+btnRestart.addEventListener('click', () => {
+  resetGame();
+});
+
+// ゲームパッド入力
+let prevPadRestart = false;
+function pollGamepad() {
+  const res = { moveX: 0, moveZ: 0, camX: 0, camY: 0, jump: false, restartJustPressed: false };
+  if (!navigator.getGamepads) return res;
+  const pads = navigator.getGamepads();
+  if (!pads) return res;
+
+  let pad = null;
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) {
+      pad = pads[i];
+      break;
+    }
+  }
+  if (!pad) {
+    prevPadRestart = false;
+    return res;
+  }
+
+  const deadzone = 0.18;
+  const ax0 = pad.axes[0] || 0;
+  const ax1 = pad.axes[1] || 0;
+  if (Math.abs(ax0) > deadzone) res.moveX += ax0;
+  if (Math.abs(ax1) > deadzone) res.moveZ -= ax1;
+
+  // 十字キー (D-pad: 12=Up, 13=Down, 14=Left, 15=Right)
+  if (pad.buttons[14]?.pressed) res.moveX -= 1;
+  if (pad.buttons[15]?.pressed) res.moveX += 1;
+  if (pad.buttons[12]?.pressed) res.moveZ += 1;
+  if (pad.buttons[13]?.pressed) res.moveZ -= 1;
+
+  // 右スティック (カメラ操作)
+  const ax2 = pad.axes[2] || 0;
+  const ax3 = pad.axes[3] || 0;
+  if (Math.abs(ax2) > 0.15) res.camX = ax2;
+  if (Math.abs(ax3) > 0.15) res.camY = ax3;
+
+  // ジャンプ (A/×: 0, B/○: 1, RB/R1: 5)
+  res.jump = !!(pad.buttons[0]?.pressed || pad.buttons[1]?.pressed || pad.buttons[5]?.pressed);
+
+  // リスタート (Start/Options: 9)
+  const restartPressed = !!(pad.buttons[9]?.pressed);
+  res.restartJustPressed = restartPressed && !prevPadRestart;
+  prevPadRestart = restartPressed;
+
+  return res;
+}
+
+// 3D数学ユーティリティ
+function vec3(x, y, z) { return {x, y, z}; }
+function add(a, b) { return {x: a.x + b.x, y: a.y + b.y, z: a.z + b.z}; }
+function sub(a, b) { return {x: a.x - b.x, y: a.y - b.y, z: a.z - b.z}; }
+function cross(a, b) {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x
+  };
+}
+function normalize(v) {
+  const l = Math.hypot(v.x, v.y, v.z) || 1;
+  return {x: v.x / l, y: v.y / l, z: v.z / l};
+}
+function dot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+function rotX(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: v.x, y: v.y * c - v.z * s, z: v.y * s + v.z * c };
+}
+function rotY(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c };
+}
+function rotZ(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z };
+}
+
+// カメラ設定（注視点中心オービット）
+const cam = {
+  x: 0, y: 7.5, z: -10.5,
+  lookX: 0, lookY: 6.7, lookZ: -6.0,
+  pitch: 0.45, yaw: 0
+};
+let camShake = 0;
+let camShakeX = 0;
+let camShakeY = 0;
+let camShakeTime = 0;
+
+function triggerJumpShake(jumpVy) {
+  // 縦揺れ無し
+}
+const FOV = 190;
+
+function getCamBasis() {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  // 注視点へ向かう単位ベクトル
+  const fx = sy * cp;
+  const fy = -sp;
+  const fz = cy * cp;
+  // 右方向単位ベクトル
+  const rx = -cy;
+  const ry = 0;
+  const rz = sy;
+  // 上方向単位ベクトル (r × f で直交・単位長になる)
+  const ux = sy * sp;
+  const uy = cp;
+  const uz = cy * sp;
+  return { fx, fy, fz, rx, ry, rz, ux, uy, uz };
+}
+
+function project(p) {
+  const cx = cam.x + camShakeX;
+  const cyPos = cam.y + camShakeY;
+  const cz = cam.z;
+  const dx = p.x - cx;
+  const dy = p.y - cyPos;
+  const dz = p.z - cz;
+
+  const { fx, fy, fz, rx, ry, rz, ux, uy, uz } = getCamBasis();
+  const x2 = dx * rx + dy * ry + dz * rz;
+  const y2 = dx * ux + dy * uy + dz * uz;
+  const z2 = dx * fx + dy * fy + dz * fz;
+
+  if (z2 < 0.2) return null;
+
+  const invZ = 1 / z2;
+  const sx = (W * 0.5) + x2 * FOV * invZ;
+  const sy_screen = (H * 0.5) - y2 * FOV * invZ;
+  return { x: sx, y: sy_screen, z: z2 };
+}
+
+// 4x4 Bayerディザパターン (0..15)
+const BAYER4 = [
+   0,  8,  2, 10,
+  12,  4, 14,  6,
+   3, 11,  1,  9,
+  15,  7, 13,  5
+];
+
+// CPU三角形ラスタライザー
+function drawTriangle(p0, p1, p2, r, g, b, additive = false, dither = false, vAlpha = null) {
+  const s0 = project(p0);
+  const s1 = project(p1);
+  const s2 = project(p2);
+  if (!s0 || !s1 || !s2) return;
+
+  if (!additive) {
+    const area = (s1.x - s0.x) * (s2.y - s0.y) - (s1.y - s0.y) * (s2.x - s0.x);
+    if (area >= 0) return;
+  }
+
+  let minX = Math.max(0, Math.floor(Math.min(s0.x, s1.x, s2.x)));
+  let maxX = Math.min(W - 1, Math.ceil(Math.max(s0.x, s1.x, s2.x)));
+  let minY = Math.max(0, Math.floor(Math.min(s0.y, s1.y, s2.y)));
+  let maxY = Math.min(H - 1, Math.ceil(Math.max(s0.y, s1.y, s2.y)));
+
+  if (minX > maxX || minY > maxY) return;
+
+  const denom = (s1.y - s2.y) * (s0.x - s2.x) + (s2.x - s1.x) * (s0.y - s2.y);
+  if (Math.abs(denom) < 1e-5) return;
+  const invDenom = 1 / denom;
+
+  const color32 = (255 << 24) | (b << 16) | (g << 8) | r;
+
+  for (let y = minY; y <= maxY; y++) {
+    const py = y + 0.5;
+    for (let x = minX; x <= maxX; x++) {
+      if (dither && ((x + y) & 1)) continue;
+      const px = x + 0.5;
+      const w0 = ((s1.y - s2.y) * (px - s2.x) + (s2.x - s1.x) * (py - s2.y)) * invDenom;
+      const w1 = ((s2.y - s0.y) * (px - s2.x) + (s0.x - s2.x) * (py - s2.y)) * invDenom;
+      const w2 = 1 - w0 - w1;
+
+      if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
+        if (vAlpha) {
+          const alpha = w0 * vAlpha[0] + w1 * vAlpha[1] + w2 * vAlpha[2];
+          if (alpha <= 0.02) continue;
+          if (alpha < 0.98) {
+            const threshold = (BAYER4[((y & 3) << 2) | (x & 3)] + 0.5) / 16;
+            if (alpha <= threshold) continue;
+          }
+        }
+        const z = w0 * s0.z + w1 * s1.z + w2 * s2.z;
+        const idx = y * W + x;
+        if (z < zBuf[idx]) {
+          if (additive) {
+            const dst = buf32[idx];
+            const dr = Math.min(255, (dst & 0xff) + r);
+            const dg = Math.min(255, ((dst >> 8) & 0xff) + g);
+            const db = Math.min(255, ((dst >> 16) & 0xff) + b);
+            buf32[idx] = (255 << 24) | (db << 16) | (dg << 8) | dr;
+          } else {
+            zBuf[idx] = z;
+            buf32[idx] = color32;
+          }
+        }
+      }
+    }
+  }
+}
+
+// 多段レイヤーマップ設定（手前上層 → 奥の中高層 → 最奥の高層 ＋ 各レイヤー上の小地形）
+const CELL_SIZE = 1.4;
+
+// 下層マップ (24 x 24)
+const LOW_NX = 24, LOW_NZ = 24;
+const LOW_HALF_X = (LOW_NX * CELL_SIZE) * 0.5;
+const LOW_HALF_Z = (LOW_NZ * CELL_SIZE) * 0.5;
+const HALF_SIZE = LOW_HALF_X;
+const lowerVerts = [];
+
+for (let z = 0; z <= LOW_NZ; z++) {
+  for (let x = 0; x <= LOW_NX; x++) {
+    const wx = x * CELL_SIZE - LOW_HALF_X;
+    const wz = z * CELL_SIZE - LOW_HALF_Z;
+    let h = 0.0;
+    let mat = 'grass';
+
+    if (wz >= 8.4) {
+      h = 4.6;
+      mat = 'mountain';
+    } else if (wz >= 7.0) {
+      h = ((wz - 7.0) / 1.4) * 4.6;
+      mat = 'dirt';
+    } else {
+      if (Math.abs(wx) < 2.2) {
+        mat = 'road';
+      } else {
+        h = Math.sin(wx * 0.3) * Math.cos(wz * 0.3) * 0.18;
+      }
+    }
+
+    lowerVerts.push({
+      x: wx, z: wz, y: h, vy: 0, baseY: h, peakY: h, initY: h,
+      rubber: 0, bounces: 0, hole: false, mat
+    });
+  }
+}
+
+function createDeckVerts(nx, nz, minX, minZ, yHeight, centerMat = 'road', edgeMat = 'dirt') {
+  const arr = [];
+  for (let z = 0; z <= nz; z++) {
+    for (let x = 0; x <= nx; x++) {
+      const wx = minX + x * CELL_SIZE;
+      const wz = minZ + z * CELL_SIZE;
+      const isEdge = (x === 0 || x === nx || z === 0 || z === nz);
+      const mat = isEdge ? edgeMat : centerMat;
+      arr.push({
+        x: wx, z: wz, y: yHeight, vy: 0, baseY: yHeight, peakY: yHeight, initY: yHeight,
+        rubber: 0, bounces: 0, hole: false, mat
+      });
+    }
+  }
+  return arr;
+}
+
+// 1段目（手前・スタートデッキ）
+const UP_NX = 14, UP_NZ = 10;
+const UP_MIN_X = -9.8, UP_MIN_Z = -9.8;
+const UP_Y = 5.5;
+const upperVerts = createDeckVerts(UP_NX, UP_NZ, UP_MIN_X, UP_MIN_Z, UP_Y, 'road', 'dirt');
+
+// 1段目の真上の小さな地形レイヤー
+const UP_MINI_NX = 4, UP_MINI_NZ = 3;
+const UP_MINI_MIN_X = -2.8, UP_MINI_MIN_Z = -5.6;
+const UP_MINI_Y = 8.2;
+const upperMiniVerts = createDeckVerts(UP_MINI_NX, UP_MINI_NZ, UP_MINI_MIN_X, UP_MINI_MIN_Z, UP_MINI_Y, 'grass', 'dirt');
+
+// 2段目（奥・一段高いレイヤー）
+const MID_NX = 12, MID_NZ = 7;
+const MID_MIN_X = -8.4, MID_MIN_Z = 2.8;
+const MID_Y = 8.8;
+const midVerts = createDeckVerts(MID_NX, MID_NZ, MID_MIN_X, MID_MIN_Z, MID_Y, 'road', 'dirt');
+
+// 2段目の真上の小さな地形レイヤー
+const MID_MINI_NX = 4, MID_MINI_NZ = 3;
+const MID_MINI_MIN_X = 2.8, MID_MINI_MIN_Z = 4.2;
+const MID_MINI_Y = 11.4;
+const midMiniVerts = createDeckVerts(MID_MINI_NX, MID_MINI_NZ, MID_MINI_MIN_X, MID_MINI_MIN_Z, MID_MINI_Y, 'grass', 'dirt');
+
+// 3段目（さらに奥・もう一段高いレイヤー）
+const TOP_NX = 10, TOP_NZ = 5;
+const TOP_MIN_X = -7.0, TOP_MIN_Z = 9.8;
+const TOP_Y = 12.2;
+const topVerts = createDeckVerts(TOP_NX, TOP_NZ, TOP_MIN_X, TOP_MIN_Z, TOP_Y, 'mountain', 'dirt');
+
+// 3段目の真上の小さな地形レイヤー
+const TOP_MINI_NX = 4, TOP_MINI_NZ = 2;
+const TOP_MINI_MIN_X = -2.8, TOP_MINI_MIN_Z = 11.2;
+const TOP_MINI_Y = 14.5;
+const topMiniVerts = createDeckVerts(TOP_MINI_NX, TOP_MINI_NZ, TOP_MINI_MIN_X, TOP_MINI_MIN_Z, TOP_MINI_Y, 'grass', 'dirt');
+
+const verts = [
+  ...lowerVerts,
+  ...upperVerts,
+  ...upperMiniVerts,
+  ...midVerts,
+  ...midMiniVerts,
+  ...topVerts,
+  ...topMiniVerts
+];
+
+const goal = {
+  x: 0,
+  y: TOP_MINI_Y + 0.8,
+  z: 12.6,
+  cleared: false,
+  angle: 0
+};
+
+function makeBuilding(x, y, z, w, d, h, opts = {}) {
+  return {
+    x, y, z,
+    initX: x, initY: y, initZ: z,
+    vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
+    w, d, h,
+    isTower: !!opts.isTower,
+    isSkyscraper: !!opts.isSkyscraper,
+    roofColor: opts.roofColor || [220, 95, 70],
+    wallColor: opts.wallColor || [235, 228, 212],
+    initLayer: opts.layer || 'upper',
+    layer: opts.layer || 'upper',
+    detached: false, rubber: 0, squash: 1.0, squashV: 0,
+    bend: 0, bendV: 0, bendX: 0, bendZ: 0, trampolineActive: false
+  };
+}
+
+const buildings = [
+  // 1段目（手前デッキ）の建物
+  makeBuilding(-3.6, UP_Y, -2.0, 2.2, 2.2, 2.0, { roofColor: [220, 95, 70], layer: 'upper' }),
+  makeBuilding( 3.6, UP_Y, -2.0, 2.2, 2.2, 2.0, { isTower: true, roofColor: [75, 145, 220], layer: 'upper' }),
+  makeBuilding(-6.8, UP_Y, -6.2, 2.4, 2.4, 4.4, { isSkyscraper: true, roofColor: [90, 110, 130], wallColor: [185, 200, 215], layer: 'upper' }),
+  makeBuilding( 6.8, UP_Y, -5.8, 2.2, 2.2, 3.8, { isSkyscraper: true, roofColor: [110, 125, 140], wallColor: [195, 205, 218], layer: 'upper' }),
+
+  // 2段目（奥の中高層）の建物
+  makeBuilding(-4.8, MID_Y, 6.2, 2.4, 2.4, 4.8, { isSkyscraper: true, roofColor: [80, 105, 135], wallColor: [175, 195, 215], layer: 'mid' }),
+  makeBuilding(-1.2, MID_Y, 5.6, 2.0, 2.0, 2.2, { roofColor: [230, 130, 65], layer: 'mid' }),
+  makeBuilding( 5.4, MID_Y, 7.6, 2.2, 2.2, 3.6, { isSkyscraper: true, roofColor: [100, 120, 135], wallColor: [200, 210, 220], layer: 'mid' }),
+
+  // 3段目（最奥の高層）の建物
+  makeBuilding(-4.6, TOP_Y, 12.4, 2.2, 2.2, 4.2, { isSkyscraper: true, roofColor: [70, 95, 125], wallColor: [180, 200, 220], layer: 'top' }),
+  makeBuilding( 4.6, TOP_Y, 12.4, 2.2, 2.2, 2.6, { isTower: true, roofColor: [85, 165, 210], layer: 'top' }),
+
+  // 下層（グラウンド）の建物
+  makeBuilding(-11.5, 0.0, 2.5, 2.6, 2.6, 5.2, { isSkyscraper: true, roofColor: [85, 100, 120], wallColor: [190, 202, 214], layer: 'lower' }),
+  makeBuilding( 11.5, 0.0, 1.5, 2.4, 2.4, 2.2, { roofColor: [215, 90, 80], layer: 'lower' })
+];
+
+const LAYERS = {
+  topMini: {
+    name: 'topMini',
+    verts: topMiniVerts,
+    nx: TOP_MINI_NX,
+    nz: TOP_MINI_NZ,
+    minX: TOP_MINI_MIN_X,
+    minZ: TOP_MINI_MIN_Z,
+    fallbackY: TOP_MINI_Y
+  },
+  top: {
+    name: 'top',
+    verts: topVerts,
+    nx: TOP_NX,
+    nz: TOP_NZ,
+    minX: TOP_MIN_X,
+    minZ: TOP_MIN_Z,
+    fallbackY: TOP_Y
+  },
+  midMini: {
+    name: 'midMini',
+    verts: midMiniVerts,
+    nx: MID_MINI_NX,
+    nz: MID_MINI_NZ,
+    minX: MID_MINI_MIN_X,
+    minZ: MID_MINI_MIN_Z,
+    fallbackY: MID_MINI_Y
+  },
+  mid: {
+    name: 'mid',
+    verts: midVerts,
+    nx: MID_NX,
+    nz: MID_NZ,
+    minX: MID_MIN_X,
+    minZ: MID_MIN_Z,
+    fallbackY: MID_Y
+  },
+  upperMini: {
+    name: 'upperMini',
+    verts: upperMiniVerts,
+    nx: UP_MINI_NX,
+    nz: UP_MINI_NZ,
+    minX: UP_MINI_MIN_X,
+    minZ: UP_MINI_MIN_Z,
+    fallbackY: UP_MINI_Y
+  },
+  upper: {
+    name: 'upper',
+    verts: upperVerts,
+    nx: UP_NX,
+    nz: UP_NZ,
+    minX: UP_MIN_X,
+    minZ: UP_MIN_Z,
+    fallbackY: UP_Y
+  },
+  lower: {
+    name: 'lower',
+    verts: lowerVerts,
+    nx: LOW_NX,
+    nz: LOW_NZ,
+    minX: -LOW_HALF_X,
+    minZ: -LOW_HALF_Z,
+    fallbackY: 0.0
+  }
+};
+
+// 高い順から並べておく（コリジョン・描画用）
+const LAYER_LIST = [
+  LAYERS.topMini,
+  LAYERS.top,
+  LAYERS.midMini,
+  LAYERS.mid,
+  LAYERS.upperMini,
+  LAYERS.upper,
+  LAYERS.lower
+];
+
+function getLayerInfo(layerName) {
+  return LAYERS[layerName] || LAYERS.lower;
+}
+
+function sampleLayer(layerInfo, wx, wz) {
+  const { verts: layerVerts, nx, nz, minX, minZ, name } = layerInfo;
+  const gx = (wx - minX) / CELL_SIZE;
+  const gz = (wz - minZ) / CELL_SIZE;
+  if (gx < 0 || gx >= nx || gz < 0 || gz >= nz) return null;
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  const fx = gx - ix;
+  const fz = gz - iz;
+  const v00 = layerVerts[iz * (nx + 1) + ix];
+  const v10 = layerVerts[iz * (nx + 1) + ix + 1];
+  const v01 = layerVerts[(iz + 1) * (nx + 1) + ix];
+  const v11 = layerVerts[(iz + 1) * (nx + 1) + ix + 1];
+  const isHole = v00.hole || v10.hole || v01.hole || v11.hole;
+  if (isHole) return { y: -99, isRubber: false, isHole: true, layer: name, layerInfo };
+  const y0 = v00.y * (1 - fx) + v10.y * fx;
+  const y1 = v01.y * (1 - fx) + v11.y * fx;
+  const y = y0 * (1 - fz) + y1 * fz;
+  const rMax = Math.max(v00.rubber, v10.rubber, v01.rubber, v11.rubber);
+  return { y, isRubber: rMax > 0, isHole: false, layer: name, layerInfo };
+}
+
+// コリジョン／現在状態から対象マップ（レイヤー）を割り出す
+function resolveTargetLayer(wx, wz, refY, vy = 0, currentLayer = null, forceLayer = null) {
+  if (forceLayer) return getLayerInfo(forceLayer);
+
+  // 1. 現在乗っているレイヤーが足元にあり、穴抜け中でなければ優先
+  if (currentLayer && LAYERS[currentLayer]) {
+    const curHit = sampleLayer(LAYERS[currentLayer], wx, wz);
+    if (curHit && !curHit.isHole && refY >= curHit.y - 1.2) {
+      // ただし、さらに上にある別レイヤーの上に乗れる状態ならそちらを優先
+      let higherBetter = null;
+      for (const layerInfo of LAYER_LIST) {
+        if (layerInfo.name === currentLayer) break;
+        const h = sampleLayer(layerInfo, wx, wz);
+        if (h && !h.isHole && refY >= h.y - 0.8) {
+          higherBetter = layerInfo;
+          break;
+        }
+      }
+      return higherBetter || LAYERS[currentLayer];
+    }
+  }
+
+  // 2. 高いレイヤーから順に走査し、refY より下（または着地許容範囲）にある最初の非穴レイヤーを選ぶ
+  for (const layerInfo of LAYER_LIST) {
+    const hit = sampleLayer(layerInfo, wx, wz);
+    if (!hit) continue;
+    if (hit.isHole) {
+      if (vy < 0 && refY <= hit.y + 0.35) continue;
+      continue;
+    }
+    if (refY >= hit.y - 0.85) {
+      return layerInfo;
+    }
+  }
+
+  return LAYERS.lower;
+}
+
+function sampleGround(wx, wz, refY = 999, vy = 0, currentLayer = null, forceLayer = null) {
+  const target = resolveTargetLayer(wx, wz, refY, vy, currentLayer, forceLayer);
+  const hit = sampleLayer(target, wx, wz);
+  if (hit) return hit;
+  return { y: -99, isRubber: false, isHole: true, layer: target.name, layerInfo: target };
+}
+
+function smoothLayerAround(layerInfo, wx, wz, radius, strength) {
+  const { verts: layerVerts, nx, nz } = layerInfo;
+  const updates = [];
+  for (let iz = 0; iz <= nz; iz++) {
+    for (let ix = 0; ix <= nx; ix++) {
+      const v = layerVerts[iz * (nx + 1) + ix];
+      if (v.hole) continue;
+      const d = Math.hypot(v.x - wx, v.z - wz);
+      if (d < radius) {
+        let sumY = 0, count = 0;
+        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nix = ix + dx, niz = iz + dz;
+          if (nix >= 0 && nix <= nx && niz >= 0 && niz <= nz) {
+            const nv = layerVerts[niz * (nx + 1) + nix];
+            if (!nv.hole) { sumY += nv.y; count++; }
+          }
+        }
+        if (count > 0) {
+          const avgY = sumY / count;
+          const weight = strength * (1 - d / radius);
+          updates.push({ v, nextY: v.y + (avgY - v.y) * weight });
+        }
+      }
+    }
+  }
+  for (const u of updates) {
+    u.v.y = u.nextY;
+    if (u.v.rubber <= 0) u.v.baseY = u.nextY;
+  }
+}
+
+function smoothGroundAround(wx, wz, radius, strength, layerInfoOrName = null) {
+  const target = typeof layerInfoOrName === 'string'
+    ? getLayerInfo(layerInfoOrName)
+    : (layerInfoOrName || resolveTargetLayer(wx, wz, player.y, player.vy, player.layer));
+  smoothLayerAround(target, wx, wz, radius, strength);
+}
+
+// ライティング設定（明るい昼間）
+const lightDir = normalize(vec3(0.45, 0.90, -0.30));
+
+function shadeColor(normal, r, g, b) {
+  const ndotl = Math.max(0, dot(normal, lightDir));
+  const intensity = 0.72 + 0.42 * ndotl;
+  return [
+    Math.min(255, Math.floor(r * intensity)),
+    Math.min(255, Math.floor(g * intensity)),
+    Math.min(255, Math.floor(b * intensity))
+  ];
+}
+
+function drawBox(worldPos, size, rx, ry, rz, r, g, b, dither = false) {
+  const hx = size.x * 0.5, hy = size.y * 0.5, hz = size.z * 0.5;
+  const local = [
+    vec3(-hx, -hy, -hz), vec3(hx, -hy, -hz),
+    vec3(hx,  hy, -hz), vec3(-hx,  hy, -hz),
+    vec3(-hx, -hy,  hz), vec3(hx, -hy,  hz),
+    vec3(hx,  hy,  hz), vec3(-hx,  hy,  hz)
+  ];
+
+  const p = local.map(v => {
+    let tv = rotX(v, rx);
+    tv = rotZ(tv, rz);
+    tv = rotY(tv, ry);
+    return add(tv, worldPos);
+  });
+
+  // 表向き判定: drawTriangle はスクリーン座標 (X右・Y下) で反時計回り (area < 0) を表とする
+  // ワールド座標(X右・Y上・Z奥)では外向き法線に対して反時計回りになる頂点順に並べる
+  const faces = [
+    [0,3,2, 0,2,1], // -Z 前面
+    [5,6,7, 5,7,4], // +Z 背面
+    [4,7,3, 4,3,0], // -X 左面
+    [1,2,6, 1,6,5], // +X 右面
+    [3,7,6, 3,6,2], // +Y 上面
+    [4,0,1, 4,1,5]  // -Y 底面
+  ];
+
+  for (const f of faces) {
+    const n = normalize(cross(sub(p[f[1]], p[f[0]]), sub(p[f[2]], p[f[0]])));
+    const [cr, cg, cb] = shadeColor(n, r, g, b);
+    drawTriangle(p[f[0]], p[f[1]], p[f[2]], cr, cg, cb, false, dither);
+    drawTriangle(p[f[3]], p[f[4]], p[f[5]], cr, cg, cb, false, dither);
+  }
+}
+
+// ラティス変形（2x2x1分割）でしなりを表現するボックス描画
+function drawDeformedBox(worldPos, size, rx, ry, rz, r, g, b, bend = 0, bendX = 0, bendZ = 0, dither = false) {
+  if (Math.abs(bend) < 0.01) {
+    drawBox(worldPos, size, rx, ry, rz, r, g, b, dither);
+    return;
+  }
+  const hx = size.x * 0.5, hy = size.y * 0.5, hz = size.z * 0.5;
+  const nx = 2, nz = 2;
+
+  function evalLattice(lx, ly, lz) {
+    // 踏みつけ位置(bendX, bendZ)に近いほど下に凹み、端はわずかに反り上がる
+    const dx = (lx - bendX) / (hx || 1);
+    const dz = (lz - bendZ) / (hz || 1);
+    const d2 = Math.min(2.0, dx * dx + dz * dz);
+    const weight = 1.0 - d2 * 0.85; // 中央: +1.0, 端: -0.7 付近
+    const topFactor = (ly + hy) / (size.y || 1); // 底面は0.3倍、上面は1.0倍しなる
+    const dy = bend * weight * (0.35 + 0.65 * topFactor);
+    let tv = rotX(vec3(lx, ly + dy, lz), rx);
+    tv = rotZ(tv, rz);
+    tv = rotY(tv, ry);
+    return add(tv, worldPos);
+  }
+
+  function emitQuad(p00, p10, p11, p01) {
+    const n1 = normalize(cross(sub(p01, p00), sub(p11, p00)));
+    const [cr1, cg1, cb1] = shadeColor(n1, r, g, b);
+    drawTriangle(p00, p01, p11, cr1, cg1, cb1, false, dither);
+    const n2 = normalize(cross(sub(p11, p00), sub(p10, p00)));
+    const [cr2, cg2, cb2] = shadeColor(n2, r, g, b);
+    drawTriangle(p00, p11, p10, cr2, cg2, cb2, false, dither);
+  }
+
+  // 上面 (+Y) & 底面 (-Y)
+  for (let iz = 0; iz < nz; iz++) {
+    const z0 = -hz + (iz / nz) * size.z;
+    const z1 = -hz + ((iz + 1) / nz) * size.z;
+    for (let ix = 0; ix < nx; ix++) {
+      const x0 = -hx + (ix / nx) * size.x;
+      const x1 = -hx + ((ix + 1) / nx) * size.x;
+      // +Y 上面 (反時計回り: 00 -> 01 -> 11 -> 10)
+      emitQuad(
+        evalLattice(x0, hy, z0),
+        evalLattice(x1, hy, z0),
+        evalLattice(x1, hy, z1),
+        evalLattice(x0, hy, z1)
+      );
+      // -Y 底面
+      emitQuad(
+        evalLattice(x0, -hy, z1),
+        evalLattice(x1, -hy, z1),
+        evalLattice(x1, -hy, z0),
+        evalLattice(x0, -hy, z0)
+      );
+    }
+  }
+
+  // 前面 (-Z) & 背面 (+Z)
+  for (let ix = 0; ix < nx; ix++) {
+    const x0 = -hx + (ix / nx) * size.x;
+    const x1 = -hx + ((ix + 1) / nx) * size.x;
+    emitQuad(
+      evalLattice(x0, -hy, -hz),
+      evalLattice(x1, -hy, -hz),
+      evalLattice(x1,  hy, -hz),
+      evalLattice(x0,  hy, -hz)
+    );
+    emitQuad(
+      evalLattice(x1, -hy, hz),
+      evalLattice(x0, -hy, hz),
+      evalLattice(x0,  hy, hz),
+      evalLattice(x1,  hy, hz)
+    );
+  }
+
+  // 左面 (-X) & 右面 (+X)
+  for (let iz = 0; iz < nz; iz++) {
+    const z0 = -hz + (iz / nz) * size.z;
+    const z1 = -hz + ((iz + 1) / nz) * size.z;
+    emitQuad(
+      evalLattice(-hx, -hy, z1),
+      evalLattice(-hx, -hy, z0),
+      evalLattice(-hx,  hy, z0),
+      evalLattice(-hx,  hy, z1)
+    );
+    emitQuad(
+      evalLattice(hx, -hy, z0),
+      evalLattice(hx, -hy, z1),
+      evalLattice(hx,  hy, z1),
+      evalLattice(hx,  hy, z0)
+    );
+  }
+}
+
+// 3D人間構造のプレイヤー描画
+function drawHumanoid(px, py, pz, yaw, animPhase, isAir, isMoving, isSinking, flipAngle = 0) {
+  const swing = isSinking ? -0.4 : (isAir ? 0.85 : (isMoving ? Math.sin(animPhase) * 0.95 : 0));
+  const armSwing = isSinking ? 0.6 : (isAir ? -1.4 : (isMoving ? -Math.sin(animPhase) * 0.85 : 0));
+  const bob = isSinking ? -0.15 : (isAir ? 0 : (isMoving ? Math.abs(Math.cos(animPhase)) * 0.08 : 0));
+  const pivotY = 0.72 + bob;
+
+  function placePart(lx, ly, lz, size, rx, rz, r, g, b) {
+    let localP = vec3(lx, ly + bob - pivotY, lz);
+    if (flipAngle !== 0) {
+      localP = rotX(localP, flipAngle);
+    }
+    localP.y += pivotY;
+    const rotatedOffset = rotY(localP, yaw);
+    const worldPos = add(vec3(px, py, pz), rotatedOffset);
+    drawBox(worldPos, size, rx + flipAngle, yaw, rz, r, g, b);
+  }
+
+  placePart(0, 0.88, 0, vec3(0.32, 0.48, 0.20), 0, 0, 245, 248, 255);
+  placePart(0, 0.58, 0, vec3(0.28, 0.16, 0.18), 0, 0, 210, 220, 235);
+  placePart(0, 1.32, 0, vec3(0.28, 0.28, 0.28), 0, 0, 255, 255, 255);
+  placePart(0, 1.34, 0.13, vec3(0.20, 0.08, 0.06), 0, 0, 40, 180, 255);
+
+  const rArmPos = rotX(vec3(0, -0.22, 0), armSwing);
+  placePart(0.24 + rArmPos.x, 1.08 + rArmPos.y, rArmPos.z, vec3(0.12, 0.44, 0.12), armSwing, 0.12, 235, 240, 250);
+
+  const lArmPos = rotX(vec3(0, -0.22, 0), -armSwing);
+  placePart(-0.24 + lArmPos.x, 1.08 + lArmPos.y, lArmPos.z, vec3(0.12, 0.44, 0.12), -armSwing, -0.12, 235, 240, 250);
+
+  const rLegPos = rotX(vec3(0, -0.26, 0), swing);
+  placePart(0.10 + rLegPos.x, 0.52 + rLegPos.y, rLegPos.z, vec3(0.14, 0.52, 0.14), swing, 0, 220, 230, 245);
+
+  const lLegPos = rotX(vec3(0, -0.26, 0), -swing);
+  placePart(-0.10 + lLegPos.x, 0.52 + lLegPos.y, lLegPos.z, vec3(0.14, 0.52, 0.14), -swing, 0, 220, 230, 245);
+}
+
+// 背景の山脈メッシュ（連続した尾根と谷・冠雪を持つ立体地形）
+const BG_MTN_NX = 26;
+const BG_MTN_NZ = 6;
+const bgMountainVerts = [];
+{
+  const peaks = [
+    { x: -46, z: 42, h: 15, rx: 14, rz: 10 },
+    { x: -28, z: 48, h: 21, rx: 15, rz: 11 },
+    { x:  -8, z: 52, h: 26, rx: 16, rz: 12 },
+    { x:  15, z: 49, h: 22, rx: 15, rz: 11 },
+    { x:  36, z: 44, h: 17, rx: 14, rz: 10 },
+    { x: -18, z: 38, h: 11, rx: 11, rz:  8 },
+    { x:   5, z: 39, h: 12, rx: 12, rz:  8 },
+    { x:  26, z: 38, h: 10, rx: 10, rz:  8 }
+  ];
+  for (let iz = 0; iz <= BG_MTN_NZ; iz++) {
+    const tz = iz / BG_MTN_NZ;
+    const wz = 26 + tz * 32; // z: 26 〜 58
+    for (let ix = 0; ix <= BG_MTN_NX; ix++) {
+      const tx = ix / BG_MTN_NX;
+      const wx = -64 + tx * 128; // x: -64 〜 +64
+      let h = 0;
+      for (const p of peaks) {
+        const dx = (wx - p.x) / p.rx;
+        const dz = (wz - p.z) / p.rz;
+        const d2 = dx * dx + dz * dz;
+        h += p.h * Math.exp(-d2 * 1.15);
+      }
+      // 尾根っぽい細かい起伏
+      const ridge = (Math.sin(wx * 0.22 + wz * 0.14) * 1.4 + Math.cos(wx * 0.37 - wz * 0.21) * 0.9);
+      // 手前端(iz=0)と奥端(iz=BG_MTN_NZ)は地面(-2)に接地させて裏側を見せない
+      const edgeFade = Math.sin(tz * Math.PI);
+      const wy = -2 + Math.max(0, (h + ridge * 0.6) * edgeFade);
+      bgMountainVerts.push(vec3(wx, wy, wz));
+    }
+  }
+}
+
+const clouds = [
+  { x: -10, y: 6.2, z: 4,   sx: 4.2, sy: 1.1, sz: 2.8 },
+  { x: 0,   y: 7.0, z: 9,   sx: 4.6, sy: 1.2, sz: 3.0 },
+  { x: 10,  y: 6.5, z: 2,   sx: 4.0, sy: 1.1, sz: 2.6 },
+  { x: -14, y: 8.0, z: -6,  sx: 4.4, sy: 1.2, sz: 2.8 },
+  { x: 6,   y: 8.5, z: -10, sx: 4.2, sy: 1.1, sz: 2.6 },
+  { x: 15,  y: 7.5, z: 12,  sx: 4.5, sy: 1.2, sz: 2.9 },
+  { x: -6,  y: 9.2, z: 15,  sx: 4.8, sy: 1.3, sz: 3.0 },
+  { x: -18, y: 7.2, z: 14,  sx: 4.0, sy: 1.1, sz: 2.5 },
+  { x: 18,  y: 9.0, z: -4,  sx: 4.4, sy: 1.2, sz: 2.8 },
+  { x: 2,   y: 6.0, z: -3,  sx: 3.8, sy: 1.0, sz: 2.5 }
+].map(c => ({
+  ...c,
+  initX: c.x, initY: c.y, initZ: c.z,
+  vx: 0, vy: 0, vz: 0,
+  rx: 0, ry: 0, rz: 0,
+  vrx: 0, vry: 0, vrz: 0,
+  rubber: 0,
+  falling: false,
+  squash: 1.0,
+  squashV: 0,
+  bend: 0, bendV: 0, bendX: 0, bendZ: 0, trampolineActive: false
+}));
+
+function drawBackground() {
+  for (let y = 0; y < H; y++) {
+    const t = y / H;
+    const r = Math.floor(105 + t * 125);
+    const g = Math.floor(185 + t * 60);
+    const b = Math.floor(250 + t * 5);
+    const col = (255 << 24) | (b << 16) | (g << 8) | r;
+    const rowOffset = y * W;
+    for (let x = 0; x < W; x++) {
+      buf32[rowOffset + x] = col;
+    }
+  }
+  zBuf.fill(99999);
+
+  for (let iz = 0; iz < BG_MTN_NZ; iz++) {
+    for (let ix = 0; ix < BG_MTN_NX; ix++) {
+      const v00 = bgMountainVerts[iz * (BG_MTN_NX + 1) + ix];
+      const v10 = bgMountainVerts[iz * (BG_MTN_NX + 1) + ix + 1];
+      const v01 = bgMountainVerts[(iz + 1) * (BG_MTN_NX + 1) + ix];
+      const v11 = bgMountainVerts[(iz + 1) * (BG_MTN_NX + 1) + ix + 1];
+
+      const tris = [
+        [v00, v01, v11],
+        [v00, v11, v10]
+      ];
+      for (const t of tris) {
+        const avgY = (t[0].y + t[1].y + t[2].y) / 3;
+        const n = normalize(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+        let r, g, b;
+        if (avgY > 12.5) {
+          // 山頂の冠雪
+          r = 232; g = 242; b = 255;
+        } else if (avgY > 6.5) {
+          // 中腹の岩肌・青灰
+          r = 84; g = 116; b = 145;
+        } else {
+          // 裾野の深い緑〜青緑
+          r = 72; g = 122; b = 118;
+        }
+        const [cr, cg, cb] = shadeColor(n, r, g, b);
+        drawTriangle(t[0], t[1], t[2], cr, cg, cb);
+      }
+    }
+  }
+}
+
+// ブースト＆着地煙＆床砕け破片エフェクト用
+const boostParticles = [];
+const smokeParticles = [];
+const flyingFloorFlaps = [];
+
+function getFloorPalette(mat, isRubber, isChecker, yVal) {
+  if (isRubber) {
+    return [
+      isChecker ? 255 : 80,
+      isChecker ? 95 : 235,
+      isChecker ? 190 : 255
+    ];
+  } else if (mat === 'road') {
+    return [
+      isChecker ? 185 : 172,
+      isChecker ? 172 : 160,
+      isChecker ? 148 : 138
+    ];
+  } else if (mat === 'mountain') {
+    if (yVal > 3.6) {
+      return [
+        isChecker ? 235 : 225,
+        isChecker ? 240 : 230,
+        isChecker ? 248 : 240
+      ];
+    } else {
+      return [
+        isChecker ? 145 : 130,
+        isChecker ? 140 : 126,
+        isChecker ? 135 : 122
+      ];
+    }
+  } else if (mat === 'dirt') {
+    return [
+      isChecker ? 168 : 152,
+      isChecker ? 128 : 114,
+      isChecker ? 86 : 74
+    ];
+  } else {
+    const hColor = Math.max(-20, Math.min(30, Math.floor(yVal * 12)));
+    return [
+      (isChecker ? 105 : 88) + hColor,
+      (isChecker ? 192 : 170) + hColor,
+      (isChecker ? 85 : 70)
+    ];
+  }
+}
+
+function spawnFloorShatter(vxPos, vyPos, vzPos, mat, isRubber) {
+  // 地面ポリゴンがそのまま切り離されて回転しながら舞い上がる
+  const halfCell = CELL_SIZE * 0.48;
+  const [r, g, b] = getFloorPalette(mat, isRubber, true, vyPos);
+
+  // 同時に切り離された他のポリゴンと少し離れるように外向きへ散開
+  const dx = vxPos - player.x;
+  const dz = vzPos - player.z;
+  const dist = Math.hypot(dx, dz) || 0.001;
+  const dirX = dx / dist;
+  const dirZ = dz / dist;
+  const spread = 1.6 + Math.random() * 1.8;
+
+  flyingFloorFlaps.push({
+    x: vxPos,
+    y: vyPos + 0.05,
+    z: vzPos,
+    halfW: halfCell,
+    halfD: halfCell,
+    vx: dirX * (spread * 1.25) + (Math.random() - 0.5) * 1.6,
+    vy: 10.5 + Math.random() * 5.5,
+    vz: dirZ * (spread * 1.25) + (Math.random() - 0.5) * 1.6,
+    rx: (Math.random() - 0.5) * 0.3,
+    ry: (Math.random() - 0.5) * 0.3,
+    rz: (Math.random() - 0.5) * 0.3,
+    vrx: (Math.random() - 0.5) * 9.5,
+    vry: (Math.random() - 0.5) * 7.5,
+    vrz: (Math.random() - 0.5) * 9.5,
+    r,
+    g,
+    b,
+    life: 1.45 + Math.random() * 0.45,
+    maxLife: 1.90
+  });
+}
+
+function spawnLandingSmoke(px, py, pz, impactVy, isRubber) {
+  const power = Math.min(1.0, Math.max(0.35, Math.abs(impactVy) / 13.0));
+  const count = Math.round(7 + power * 8);
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const radialSpeed = (1.1 + Math.random() * 2.1) * power;
+    const upwardSpeed = (0.9 + Math.random() * 1.6) * power;
+    smokeParticles.push({
+      x: px + Math.cos(angle) * 0.18,
+      y: py + 0.06,
+      z: pz + Math.sin(angle) * 0.18,
+      vx: Math.cos(angle) * radialSpeed + player.vx * 0.2,
+      vy: upwardSpeed,
+      vz: Math.sin(angle) * radialSpeed + player.vz * 0.2,
+      size: (0.14 + Math.random() * 0.12) * (0.75 + power * 0.5),
+      grow: 0.35 + Math.random() * 0.25,
+      life: 0.36 + Math.random() * 0.22,
+      maxLife: 0.58,
+      isRubber: !!isRubber
+    });
+  }
+}
+
+function spawnBoostParticles(px, py, pz, pvx, pvy, pvz) {
+  for (let i = 0; i < 16; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.2 + Math.random() * 2.2;
+    boostParticles.push({
+      x: px + (Math.random() - 0.5) * 0.25,
+      y: py + 0.08,
+      z: pz + (Math.random() - 0.5) * 0.25,
+      vx: pvx * 0.85 + Math.cos(angle) * speed,
+      vy: pvy * 0.85 - Math.random() * 1.8,
+      vz: pvz * 0.85 + Math.sin(angle) * speed,
+      life: 0.35 + Math.random() * 0.2
+    });
+  }
+}
+
+
+function getTrampolineSurface(px, pz, sinkObj, sinkLayerName) {
+  const sinkLayerInfo = sinkObj?.layerInfo || getLayerInfo(sinkLayerName);
+  const sinkGround = sampleGround(px, pz, player.y, 0, sinkLayerInfo.name, sinkLayerInfo.name);
+  let surfaceY = sinkGround.isHole ? sinkLayerInfo.fallbackY : sinkGround.y;
+  let surfaceVy = 0;
+  let hasActiveRubber = false;
+
+  // 周辺ゴム頂点の高さ・速度の平均を計算
+  let wSum = 0, ySum = 0, vySum = 0;
+  for (const v of sinkLayerInfo.verts) {
+    if (!v.hole && v.rubber > 0) {
+      const d = Math.hypot(v.x - px, v.z - pz);
+      if (d < 2.2) {
+        const w = Math.max(0.05, 1 - d / 2.2);
+        wSum += w;
+        ySum += v.y * w;
+        vySum += v.vy * w;
+        hasActiveRubber = true;
+      }
+    }
+  }
+  if (wSum > 0) {
+    surfaceY = ySum / wSum;
+    surfaceVy = vySum / wSum;
+  }
+
+  if (sinkObj) {
+    if (sinkObj.type === 'building') {
+      const b = sinkObj.obj;
+      const roofExtra = b.isSkyscraper ? 0.35 : (b.isTower ? 0.7 : 0.4);
+      surfaceY = b.y + b.h * b.squash + roofExtra + b.bend;
+      surfaceVy = b.vy + b.h * b.squashV + b.bendV;
+      hasActiveRubber = b.rubber > 0 || b.trampolineActive || hasActiveRubber;
+    } else if (sinkObj.type === 'cloud') {
+      const c = sinkObj.obj;
+      surfaceY = c.y + (c.sy * c.squash) * 0.5 + c.bend;
+      surfaceVy = c.vy + c.sy * c.squashV * 0.5 + c.bendV;
+      hasActiveRubber = c.rubber > 0 || c.trampolineActive || hasActiveRubber;
+    }
+  }
+
+  return { surfaceY, surfaceVy, hasActiveRubber, sinkLayerInfo };
+}
+
+// プレイヤー状態
+const player = {
+  x: 0, y: UP_Y, z: -6.0,
+  hasStarted: false,
+  vx: 0, vy: 0, vz: 0,
+  yaw: 0,
+  onGround: true,
+  animTimer: 0,
+  isMoving: false,
+  lightOn: false,
+  layer: 'upper',
+  sinkLayer: 'upper',
+  trampolineState: 'none',
+  prevSurfaceVy: 0,
+  sinkImpactVy: 0,
+  sinkObj: null,
+  boostJump: false,
+  boostChain: 0,
+  prevJumpPressed: false,
+  isFlipping: false,
+  flipAngle: 0,
+  flipDuration: 0.55
+};
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - lastTime) / 1000);
+  lastTime = now;
+
+  updateStickVisual(dt);
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  const pad = pollGamepad();
+  if (pad.restartJustPressed) {
+    resetGame();
+    return;
+  }
+
+  const speed = 6.2;
+  let moveX = vInput.x + pad.moveX;
+  let moveZ = vInput.z + pad.moveZ;
+  if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+  if (keys['KeyW'] || keys['ArrowUp']) moveZ += 1;
+  if (keys['KeyS'] || keys['ArrowDown']) moveZ -= 1;
+
+  const mag = Math.hypot(moveX, moveZ);
+  if (mag > 0.15) {
+    player.hasStarted = true;
+    const scale = Math.min(1, mag) / mag;
+    // カメラ右方向ベクトル (-cy, 0, sy) と前方水平ベクトル (sy, 0, cy) に合わせる
+    // (lx > 0 で画面右 = -cy 方向へ進む)
+    const lx = moveX * scale;
+    const lz = moveZ * scale;
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const wx = -lx * cy + lz * sy;
+    const wz = lx * sy + lz * cy;
+    player.vx = wx * speed;
+    player.vz = wz * speed;
+    player.isMoving = true;
+    player.animTimer += dt * 11;
+
+    const targetYaw = Math.atan2(player.vx, player.vz);
+    let diff = targetYaw - player.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.yaw += diff * 0.25;
+  } else {
+    player.vx *= 0.8;
+    player.vz *= 0.8;
+    player.isMoving = false;
+  }
+
+  const jumpPressed = keys['Space'] || vInput.jump || pad.jump;
+  const jumpJustPressed = jumpPressed && !player.prevJumpPressed;
+  player.prevJumpPressed = jumpPressed;
+  if (jumpPressed) player.hasStarted = true;
+
+  // トランポリン物理挙動に追従中（沈み切りまでくっつき → 上昇速度が上がり続ける間もくっつき → 加速ピークで離脱）
+  if (player.trampolineState !== 'none') {
+    player.lightOn = false;
+    player.vx *= 0.5;
+    player.vz *= 0.5;
+    player.x = Math.max(-HALF_SIZE + 0.5, Math.min(HALF_SIZE - 0.5, player.x + player.vx * dt));
+    player.z = Math.max(-HALF_SIZE + 0.5, Math.min(HALF_SIZE - 0.5, player.z + player.vz * dt));
+
+    // くっついている間はいつジャンプボタンを押してもブーストジャンプになる
+    if (jumpPressed && !player.boostJump) {
+      player.boostJump = true;
+    }
+
+    const { surfaceY, surfaceVy, hasActiveRubber, sinkLayerInfo } = getTrampolineSurface(
+      player.x, player.z, player.sinkObj, player.sinkLayer
+    );
+    player.y = surfaceY;
+
+    let shouldRelease = false;
+    if (!hasActiveRubber) {
+      shouldRelease = true;
+    } else if (player.trampolineState === 'sinking') {
+      player.vy = Math.min(0, surfaceVy);
+      // 沈み切って上昇に転じたら「上昇中（速度増加追従）」フェーズへ移行
+      if (surfaceVy > 0.05) {
+        player.trampolineState = 'rising';
+      }
+    } else if (player.trampolineState === 'rising') {
+      player.vy = surfaceVy;
+      // 床の上昇速度が上がり続けている間はくっつき続け、上がり止まり（減速・下降）で切り離す
+      const isAcceleratingUp = surfaceVy > 0.02 && surfaceVy >= player.prevSurfaceVy - 0.015;
+      if (!isAcceleratingUp) {
+        shouldRelease = true;
+      }
+    }
+    player.prevSurfaceVy = surfaceVy;
+
+    if (shouldRelease) {
+      const maxB = Math.max(params.baseMin, params.baseMax);
+      const baseBounce = Math.max(params.baseMin, Math.min(maxB, Math.abs(player.sinkImpactVy) * 0.55 + params.baseMin * 0.5));
+      const wasBoost = player.boostJump;
+      let launchVy;
+      if (wasBoost) {
+        const hadMaxBoost = player.boostChain >= 3;
+        player.boostChain = Math.min(3, player.boostChain + 1);
+        const chainBonus = player.boostChain * params.boostStep;
+        launchVy = Math.max(baseBounce + chainBonus, surfaceVy * 1.25);
+        if (hadMaxBoost) {
+          player.isFlipping = true;
+          player.flipAngle = 0;
+        }
+        spawnBoostParticles(player.x, player.y, player.z, player.vx, launchVy, player.vz);
+      } else {
+        player.boostChain = 0;
+        launchVy = Math.max(baseBounce, surfaceVy * 1.15);
+      }
+      player.vy = launchVy;
+      triggerJumpShake(player.vy);
+      player.y = surfaceY + 0.08;
+      player.onGround = false;
+      player.boostJump = false;
+      player.trampolineState = 'none';
+      player.prevSurfaceVy = 0;
+
+      if (player.sinkObj) {
+        if (player.sinkObj.type === 'building') {
+          const b = player.sinkObj.obj;
+          b.trampolineActive = false;
+          b.detached = true;
+          b.vy = -(wasBoost ? 8.5 : 5.5);
+          b.vx += (b.x - player.x) * 1.2;
+          b.vz += (b.z - player.z) * 1.2;
+          b.squashV -= wasBoost ? 9.0 : 6.0;
+          b.bendV -= wasBoost ? 14.0 : 9.0;
+          b.vrx += (player.z - b.z) * 1.8;
+          b.vrz -= (player.x - b.x) * 1.8;
+        } else if (player.sinkObj.type === 'cloud') {
+          const c = player.sinkObj.obj;
+          c.trampolineActive = false;
+          c.falling = true;
+          c.vy = -(wasBoost ? 8.0 : 5.2);
+          c.vx += (c.x - player.x) * 1.2;
+          c.vz += (c.z - player.z) * 1.2;
+          c.squashV -= wasBoost ? 8.0 : 5.5;
+          c.bendV -= wasBoost ? 13.0 : 8.5;
+          c.vrx += (player.z - c.z) * 1.8;
+          c.vrz -= (player.x - c.x) * 1.8;
+        }
+      }
+
+      // 離脱時の床バウンド・耐久処理
+      {
+        const targetVerts = sinkLayerInfo.verts;
+        const floorMaxVy = wasBoost ? player.vy * 1.95 : player.vy * 1.45;
+        const bounceRadius = wasBoost ? 4.4 : 2.6;
+        const durabilityGain = player.sinkObj?.type === 'ground' ? 1 : 0.5;
+        for (const v of targetVerts) {
+          if (v.rubber > 0 && !v.hole) {
+            const d = Math.hypot(v.x - player.x, v.z - player.z);
+            if (d < bounceRadius) {
+              const factor = Math.pow(1 - (d / bounceRadius), 0.75);
+              v.vy = Math.min(floorMaxVy * factor, Math.max(v.vy, 0) + floorMaxVy * factor);
+              if (durabilityGain > 0 && (d < 1.3 || v.bounces >= 1)) {
+                v.bounces += durabilityGain;
+                if (v.bounces >= 3 && !v.hole) {
+                  v.hole = true;
+                  spawnFloorShatter(v.x, v.y, v.z, v.mat, v.rubber > 0);
+                }
+              }
+            }
+          }
+        }
+      }
+      player.sinkObj = null;
+    }
+  } else {
+    // 通常の空中・地上移動
+    if (jumpJustPressed && player.onGround) {
+      player.vy = 8.8;
+      player.onGround = false;
+      triggerJumpShake(player.vy);
+    } else if (jumpPressed && player.onGround) {
+      player.vy = 8.8;
+      player.onGround = false;
+      triggerJumpShake(player.vy);
+    }
+
+    player.lightOn = !player.onGround;
+
+    player.vy -= 18.0 * dt;
+    player.x = Math.max(-HALF_SIZE + 0.5, Math.min(HALF_SIZE - 0.5, player.x + player.vx * dt));
+    player.z = Math.max(-HALF_SIZE + 0.5, Math.min(HALF_SIZE - 0.5, player.z + player.vz * dt));
+    player.y += player.vy * dt;
+
+    if (player.lightOn) {
+      const gCur = sampleGround(player.x, player.z, player.y, player.vy, player.layer);
+      const activeLayerInfo = gCur.layerInfo;
+      const rawConeH = (player.y + 0.6) - (gCur.isHole ? activeLayerInfo.fallbackY : gCur.y);
+      const coneH = Math.max(2.6, rawConeH);
+      const lightRadius = Math.max(2.1, coneH * params.lightSpread);
+      const targetVerts = activeLayerInfo.verts;
+      for (const v of targetVerts) {
+        if (!v.hole) {
+          const dist = Math.hypot(v.x - player.x, v.z - player.z);
+          if (dist < lightRadius) {
+            v.rubber = 1.6;
+          }
+        }
+      }
+      for (const b of buildings) {
+        const dist = Math.hypot(b.x - player.x, b.z - player.z);
+        if (dist < lightRadius + Math.max(b.w, b.d) * 0.5) {
+          b.rubber = 2.2;
+        }
+      }
+      for (const c of clouds) {
+        const dist = Math.hypot(c.x - player.x, c.z - player.z);
+        if (dist < lightRadius + Math.max(c.sx, c.sz) * 0.5) {
+          c.rubber = 2.5;
+          c.squashV -= 1.2;
+        }
+      }
+    }
+
+    // 建物のコリジョン判定（横からの押し出し & 屋根への着地/バウンド）
+    const pRad = 0.35;
+    for (const b of buildings) {
+      const roofExtra = b.isSkyscraper ? 0.35 : (b.isTower ? 0.7 : 0.4);
+      const curH = b.h * b.squash + roofExtra;
+      const roofY = b.y + curH;
+      const hw = b.w * 0.5 + pRad;
+      const hd = b.d * 0.5 + pRad;
+      const dx = player.x - b.x;
+      const dz = player.z - b.z;
+
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        // 屋根の上に乗る・跳ねる判定
+        if (player.vy <= 0 && player.y >= roofY - 0.45 && player.y <= roofY + 0.35) {
+          if (b.rubber > 0 || player.hasStarted) {
+            // 踏みつけたら一旦静止し、ラティス変形でしならせる
+            spawnLandingSmoke(player.x, roofY, player.z, player.vy, true);
+            b.rubber = Math.max(b.rubber, 2.0);
+            b.trampolineActive = true;
+            b.vx = 0; b.vy = 0; b.vz = 0;
+            b.vrx = 0; b.vry = 0; b.vrz = 0;
+            b.bendX = Math.max(-b.w * 0.4, Math.min(b.w * 0.4, dx));
+            b.bendZ = Math.max(-b.d * 0.4, Math.min(b.d * 0.4, dz));
+            b.bendV = Math.min(b.bendV, Math.min(-6.5, player.vy * 0.85));
+            b.squashV -= 4.5;
+            player.trampolineState = 'sinking';
+            player.prevSurfaceVy = 0;
+            player.sinkImpactVy = player.vy;
+            const bHitLayer = sampleGround(b.x, b.z, b.y, b.vy, b.layer).layerInfo;
+            player.sinkObj = { type: 'building', obj: b, layerInfo: bHitLayer };
+            player.boostJump = false;
+            player.isFlipping = false;
+            player.flipAngle = 0;
+            player.y = roofY;
+            player.vy = 0;
+            player.vx *= 0.25;
+            player.vz *= 0.25;
+            player.onGround = false;
+          } else {
+            player.y = roofY;
+            player.vy = 0;
+            player.onGround = true;
+            player.boostChain = 0;
+            player.isFlipping = false;
+            player.flipAngle = 0;
+          }
+        } else if (player.y < roofY - 0.35 && player.y + 1.4 > b.y) {
+          // 横からの衝突：近い方の軸へ押し出す
+          const penX = hw - Math.abs(dx);
+          const penZ = hd - Math.abs(dz);
+          if (penX < penZ) {
+            const dirX = dx >= 0 ? 1 : -1;
+            if (!b.detached && b.rubber > 0) {
+              b.detached = true;
+            }
+            if (b.detached) {
+              b.vx += player.vx * 0.45;
+              b.vrz -= dirX * 2.4;
+              b.vry += (player.vz * 0.35) * dirX;
+              b.squashV += 1.2;
+            }
+            player.x = b.x + dirX * hw;
+            player.vx = 0;
+          } else {
+            const dirZ = dz >= 0 ? 1 : -1;
+            if (!b.detached && b.rubber > 0) {
+              b.detached = true;
+            }
+            if (b.detached) {
+              b.vz += player.vz * 0.45;
+              b.vrx += dirZ * 2.4;
+              b.vry -= (player.vx * 0.35) * dirZ;
+              b.squashV += 1.2;
+            }
+            player.z = b.z + dirZ * hd;
+            player.vz = 0;
+          }
+        }
+      }
+    }
+
+    // 雲のコリジョン判定（踏んだりぶつかったら落下・剛体転がり、ソフトボディならバウンド）
+    for (const c of clouds) {
+      const curH = c.sy * c.squash;
+      const topY = c.y + curH * 0.5;
+      const botY = c.y - curH * 0.5;
+      const hw = c.sx * 0.5 + pRad;
+      const hd = c.sz * 0.5 + pRad;
+      const dx = player.x - c.x;
+      const dz = player.z - c.z;
+
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        if (player.vy <= 0 && player.y >= topY - 0.5 && player.y <= topY + 0.45) {
+          if (c.rubber > 0 || player.hasStarted) {
+            // 踏みつけたら一旦静止し、ラティス変形でしならせる
+            spawnLandingSmoke(player.x, topY, player.z, player.vy, true);
+            c.rubber = Math.max(c.rubber, 2.0);
+            c.trampolineActive = true;
+            c.falling = false;
+            c.vx = 0; c.vy = 0; c.vz = 0;
+            c.vrx = 0; c.vry = 0; c.vrz = 0;
+            c.bendX = Math.max(-c.sx * 0.4, Math.min(c.sx * 0.4, dx));
+            c.bendZ = Math.max(-c.sz * 0.4, Math.min(c.sz * 0.4, dz));
+            c.bendV = Math.min(c.bendV, Math.min(-6.5, player.vy * 0.85));
+            c.squashV -= 5.0;
+            player.trampolineState = 'sinking';
+            player.prevSurfaceVy = 0;
+            player.sinkImpactVy = player.vy;
+            const cHitLayer = sampleGround(c.x, c.z, c.y, c.vy, c.layer).layerInfo;
+            player.sinkObj = { type: 'cloud', obj: c, layerInfo: cHitLayer };
+            player.boostJump = false;
+            player.isFlipping = false;
+            player.flipAngle = 0;
+            player.y = topY;
+            player.vy = 0;
+            player.vx *= 0.25;
+            player.vz *= 0.25;
+            player.onGround = false;
+          } else {
+            player.y = topY;
+            player.vy = c.vy;
+            player.onGround = true;
+            player.boostChain = 0;
+            player.isFlipping = false;
+            player.flipAngle = 0;
+          }
+        } else if (player.y < topY - 0.35 && player.y + 1.4 > botY) {
+          // 横からの衝突で蹴り飛ばす
+          const penX = hw - Math.abs(dx);
+          const penZ = hd - Math.abs(dz);
+          c.falling = true;
+          if (penX < penZ) {
+            const dirX = dx >= 0 ? 1 : -1;
+            c.vx += player.vx * 0.6;
+            c.vrz -= dirX * 2.8;
+            c.vry += (player.vz * 0.35) * dirX;
+            c.squashV += 1.5;
+            player.x = c.x + dirX * hw;
+            player.vx = 0;
+          } else {
+            const dirZ = dz >= 0 ? 1 : -1;
+            c.vz += player.vz * 0.6;
+            c.vrx += dirZ * 2.8;
+            c.vry -= (player.vx * 0.35) * dirZ;
+            c.squashV += 1.5;
+            player.z = c.z + dirZ * hd;
+            player.vz = 0;
+          }
+        }
+      }
+    }
+
+    const gInfo = sampleGround(player.x, player.z, player.y, player.vy, player.layer);
+    const wasOnGround = player.onGround;
+    // 地上歩行中の坂道追従、または下降中（vy <= 0）の着地・沈み込み判定
+    const canFollowSlope = wasOnGround && player.vy <= 0.5 && player.y <= gInfo.y + 1.2 && player.y >= gInfo.y - 2.2;
+    const canLandFalling = player.vy <= 0 && player.y <= gInfo.y + 0.25 && player.y >= gInfo.y - 2.2;
+    if (!gInfo.isHole && (canFollowSlope || canLandFalling)) {
+      player.layer = gInfo.layer;
+      let touchedRubber = gInfo.isRubber;
+      if (player.hasStarted) {
+        const touchRadius = 2.1;
+        const targetVerts = gInfo.layerInfo.verts;
+        for (const v of targetVerts) {
+          if (!v.hole) {
+            const d = Math.hypot(v.x - player.x, v.z - player.z);
+            if (d < touchRadius) {
+              v.rubber = Math.max(v.rubber, 1.6);
+            }
+          }
+        }
+        touchedRubber = true;
+      }
+      if (touchedRubber && (!wasOnGround && player.vy < -1.5 || (player.hasStarted && wasOnGround))) {
+        spawnLandingSmoke(player.x, gInfo.y, player.z, player.vy, true);
+        smoothGroundAround(player.x, player.z, params.smoothRadius, params.smoothStrength, gInfo.layerInfo);
+        player.sinkLayer = gInfo.layer;
+        player.trampolineState = 'sinking';
+        player.prevSurfaceVy = 0;
+        player.sinkImpactVy = player.vy;
+        player.sinkObj = { type: 'ground', obj: null, layerInfo: gInfo.layerInfo };
+        player.boostJump = false;
+        player.isFlipping = false;
+        player.flipAngle = 0;
+        player.vy = 0;
+        player.vx *= 0.25;
+        player.vz *= 0.25;
+        player.y = gInfo.y;
+        player.onGround = false;
+
+        const targetVerts = gInfo.layerInfo.verts;
+        for (const v of targetVerts) {
+          if (v.rubber > 0 && !v.hole) {
+            const d = Math.hypot(v.x - player.x, v.z - player.z);
+            if (d < 2.8) {
+              const factor = 1 - (d / 2.8);
+              v.vy = Math.min(v.vy, player.sinkImpactVy * factor);
+            }
+          }
+        }
+      } else {
+        if (!player.onGround && player.vy < -1.5) {
+          spawnLandingSmoke(player.x, gInfo.y, player.z, player.vy, false);
+          smoothGroundAround(player.x, player.z, params.smoothRadius * 0.93, params.smoothStrength * 0.85, gInfo.layer);
+        }
+        player.y = gInfo.y;
+        player.vy = 0;
+        player.onGround = true;
+        player.boostChain = 0;
+        player.isFlipping = false;
+        player.flipAngle = 0;
+      }
+    } else {
+      player.onGround = false;
+      if (player.y < UP_Y - 2.2) {
+        player.layer = 'lower';
+      }
+    }
+
+    if (player.y < -12) {
+      player.x = 0;
+      player.z = 0;
+      player.y = 6;
+      player.vx = 0;
+      player.vy = 0;
+      player.vz = 0;
+      player.isFlipping = false;
+      player.flipAngle = 0;
+    }
+  }
+
+  for (const v of verts) {
+      if (v.rubber > 0 && !v.hole) {
+        v.rubber -= dt;
+        const force = (v.baseY - v.y) * params.springK;
+        v.vy += force * dt;
+        v.vy *= params.damping;
+        v.y += v.vy * dt;
+        if (v.y > v.peakY) {
+          v.peakY = v.y;
+        }
+
+        if (v.rubber <= 0) {
+          v.rubber = 0;
+          v.baseY = v.y;
+          v.peakY = v.y;
+          v.vy = 0;
+        }
+      }
+    }
+
+  // 建物の剛体物理（並進・角速度）＆ソフトボディ更新
+  for (const b of buildings) {
+    if (b.rubber > 0) {
+      b.rubber = Math.max(0, b.rubber - dt);
+    }
+
+    // まだ固定されている建物でも、足元の地面が波打ち始めたらフリー挙動へ遷移（無理に跳ね上げない）
+    if (!b.detached) {
+      const bLayerInfo = getLayerInfo(b.layer || 'upper');
+      let maxFloorVy = 0;
+      for (const v of bLayerInfo.verts) {
+        if (v.rubber > 0 && !v.hole) {
+          const d = Math.hypot(v.x - b.x, v.z - b.z);
+          if (d < 2.4 && Math.abs(v.vy) > 0.7) {
+            maxFloorVy = Math.max(maxFloorVy, Math.abs(v.vy));
+          }
+        }
+      }
+      if (maxFloorVy > 0) {
+        b.detached = true;
+        b.squashV -= 1.8;
+      }
+    }
+
+    if (b.detached && !b.trampolineActive) {
+      const prevY = b.y;
+      b.vy -= 18.0 * dt;
+      b.vx *= 0.96;
+      b.vz *= 0.96;
+      b.x = Math.max(-HALF_SIZE + 1.0, Math.min(HALF_SIZE - 1.0, b.x + b.vx * dt));
+      b.z = Math.max(-HALF_SIZE + 1.0, Math.min(HALF_SIZE - 1.0, b.z + b.vz * dt));
+      b.y += b.vy * dt;
+
+      // 角速度による剛体回転の積分
+      b.rx += b.vrx * dt;
+      b.ry += b.vry * dt;
+      b.rz += b.vrz * dt;
+      b.vrx *= 0.992;
+      b.vry *= 0.992;
+      b.vrz *= 0.992;
+
+      const bgInfo = sampleGround(b.x, b.z, prevY, b.vy, b.layer);
+      if (!bgInfo.isHole && b.vy <= 0 && b.y <= bgInfo.y) {
+        b.layer = bgInfo.layer;
+        b.y = bgInfo.y;
+        // ゴム床（トランポリン）の上なら大きく跳ねて回転も加わる
+        if (bgInfo.isRubber) {
+          const bounceVy = Math.max(8.5, Math.min(14.5, Math.abs(b.vy) * 0.85 + 5.0));
+          b.vy = bounceVy;
+          b.vrx += (Math.random() - 0.5) * 3.5 + b.vz * 0.25;
+          b.vry += (Math.random() - 0.5) * 3.0;
+          b.vrz += (Math.random() - 0.5) * 3.5 - b.vx * 0.25;
+          b.squashV -= 5.5;
+          // コリジョンでヒットした層の地面だけ揺らす
+          const bVerts = bgInfo.layerInfo.verts;
+          for (const v of bVerts) {
+            if (v.rubber > 0 && !v.hole) {
+              const d = Math.hypot(v.x - b.x, v.z - b.z);
+              if (d < 2.6) {
+                const factor = 1 - (d / 2.6);
+                v.vy = Math.min(bounceVy * 0.7 * factor, Math.max(v.vy, 0) + bounceVy * 0.7 * factor);
+              }
+            }
+          }
+        } else if (b.rubber > 0 && Math.abs(b.vy) > 1.8) {
+          // 建物自体がソフトボディ化していれば、ぷにゅっと潰れて跳ね返る
+          const impact = Math.abs(b.vy);
+          b.vy = impact * 0.62;
+          b.vrx *= 0.75;
+          b.vrz *= 0.75;
+          b.squashV -= Math.min(9.0, impact * 0.9 + 2.5);
+        } else {
+          // 接地中：足元の地面が波打っていたらその傾き・揺れで動かされる
+          b.vy = 0;
+          b.vrx *= 0.65;
+          b.vry *= 0.65;
+          b.vrz *= 0.65;
+          const bVerts = bgInfo.layerInfo.verts;
+          let wavePushX = 0, wavePushZ = 0, waveVy = 0;
+          for (const v of bVerts) {
+            if (v.rubber > 0 && !v.hole) {
+              const dxV = b.x - v.x;
+              const dzV = b.z - v.z;
+              const d = Math.hypot(dxV, dzV);
+              if (d < 2.6 && Math.abs(v.vy) > 0.5) {
+                const w = (1 - d / 2.6);
+                waveVy += v.vy * w * 0.12;
+                if (d > 0.1) {
+                  wavePushX += (dxV / d) * Math.abs(v.vy) * w * 0.18;
+                  wavePushZ += (dzV / d) * Math.abs(v.vy) * w * 0.18;
+                }
+              }
+            }
+          }
+          if (Math.abs(waveVy) > 0.2 || Math.hypot(wavePushX, wavePushZ) > 0.1) {
+            b.vx += wavePushX;
+            b.vz += wavePushZ;
+            if (waveVy > 0.35) b.vy = Math.min(4.5, waveVy);
+            b.vrx += wavePushZ * 0.4;
+            b.vrz -= wavePushX * 0.4;
+          }
+        }
+      }
+
+      // 穴に落ちすぎたら元の位置に復帰
+      if (b.y < -15) {
+        b.x = b.initX;
+        b.y = b.initY + 2.0;
+        b.z = b.initZ;
+        b.vx = 0;
+        b.vy = 0;
+        b.vz = 0;
+        b.rx = 0;
+        b.ry = 0;
+        b.rz = 0;
+        b.vrx = 0;
+        b.vry = 0;
+        b.vrz = 0;
+        b.detached = false;
+        b.rubber = 0;
+      }
+    }
+
+    // 衝撃に対するバネ・ダンパー + ラティスしなりバネ
+    b.squashV += (1.0 - b.squash) * 95 * dt;
+    b.squashV *= 0.88;
+    b.squash = Math.max(0.55, Math.min(1.45, b.squash + b.squashV * dt));
+
+    b.bendV += (0 - b.bend) * params.springK * 1.1 * dt;
+    b.bendV *= 0.90;
+    b.bend = Math.max(-1.6, Math.min(1.6, b.bend + b.bendV * dt));
+  }
+
+  // 他のオブジェ（建物同士・落下中の雲）に押されたらフリー挙動へ遷移
+  for (let i = 0; i < buildings.length; i++) {
+    const b1 = buildings[i];
+    for (let j = i + 1; j < buildings.length; j++) {
+      const b2 = buildings[j];
+      const hw = (b1.w + b2.w) * 0.5;
+      const hd = (b1.d + b2.d) * 0.5;
+      const dx = b2.x - b1.x;
+      const dz = b2.z - b1.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd && Math.abs(b2.y - b1.y) < 2.2) {
+        if (b1.detached && !b2.detached && b2.rubber > 0) b2.detached = true;
+        if (b2.detached && !b1.detached && b1.rubber > 0) b1.detached = true;
+        const penX = hw - Math.abs(dx);
+        const penZ = hd - Math.abs(dz);
+        if (penX < penZ) {
+          const s = dx >= 0 ? 1 : -1;
+          if (b1.detached) b1.vx -= s * 1.8;
+          if (b2.detached) b2.vx += s * 1.8;
+        } else {
+          const s = dz >= 0 ? 1 : -1;
+          if (b1.detached) b1.vz -= s * 1.8;
+          if (b2.detached) b2.vz += s * 1.8;
+        }
+      }
+    }
+    for (const c of clouds) {
+      if (!c.falling) continue;
+      const hw = (b1.w + c.sx) * 0.5;
+      const hd = (b1.d + c.sz) * 0.5;
+      const dx = c.x - b1.x;
+      const dz = c.z - b1.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd && Math.abs(c.y - (b1.y + b1.h * 0.5)) < 2.0) {
+        if (!b1.detached && b1.rubber > 0) {
+          b1.detached = true;
+          b1.vx += c.vx * 0.6;
+          b1.vz += c.vz * 0.6;
+          b1.vrx += (Math.random() - 0.5) * 2.0;
+          b1.vrz += (Math.random() - 0.5) * 2.0;
+          b1.squashV -= 3.0;
+        }
+      }
+    }
+  }
+
+  // 雲の落下・剛体転がり・ゴム解除後のふわふわ浮上更新
+  for (const c of clouds) {
+    if (c.rubber > 0) {
+      c.rubber = Math.max(0, c.rubber - dt);
+      if (c.rubber <= 0) {
+        // ゴム化が解除されたら落下状態を終了し、再浮上へ移行する
+        c.falling = false;
+      }
+    }
+    if (c.trampolineActive) {
+      // 踏みつけ中は空中で一旦静止してしなる
+      c.vx = 0; c.vy = 0; c.vz = 0;
+    } else if (c.falling) {
+      // 踏まれた・蹴られた後：重力で落下し、地面で剛体っぽく転がる
+      c.vy -= 16.0 * dt;
+      c.vx *= 0.96;
+      c.vz *= 0.96;
+      c.x = Math.max(-HALF_SIZE + 1.0, Math.min(HALF_SIZE - 1.0, c.x + c.vx * dt));
+      c.z = Math.max(-HALF_SIZE + 1.0, Math.min(HALF_SIZE - 1.0, c.z + c.vz * dt));
+      c.y += c.vy * dt;
+
+      c.rx += c.vrx * dt;
+      c.ry += c.vry * dt;
+      c.rz += c.vrz * dt;
+      c.vrx *= 0.992;
+      c.vry *= 0.992;
+      c.vrz *= 0.992;
+
+      const cgInfo = sampleGround(c.x, c.z, c.y, c.vy, c.layer);
+      const halfH = (c.sy * c.squash) * 0.5;
+      if (!cgInfo.isHole && c.vy <= 0 && c.y - halfH <= cgInfo.y) {
+        c.layer = cgInfo.layer;
+        c.y = cgInfo.y + halfH;
+        if (cgInfo.isRubber) {
+          const bounceVy = Math.max(7.5, Math.min(13.0, Math.abs(c.vy) * 0.8 + 4.5));
+          c.vy = bounceVy;
+          c.vrx += (Math.random() - 0.5) * 3.0 + c.vz * 0.25;
+          c.vry += (Math.random() - 0.5) * 2.5;
+          c.vrz += (Math.random() - 0.5) * 3.0 - c.vx * 0.25;
+          c.squashV -= 5.0;
+        } else if (Math.abs(c.vy) > 2.2) {
+          c.vy = Math.abs(c.vy) * 0.5;
+          c.vrx *= 0.75;
+          c.vrz *= 0.75;
+          c.squashV -= 3.5;
+        } else {
+          c.vy = 0;
+          c.vrx *= 0.8;
+          c.vry *= 0.8;
+          c.vrz *= 0.8;
+        }
+      }
+      if (c.y < -15) {
+        c.x = c.initX; c.y = c.initY; c.z = c.initZ;
+        c.vx = 0; c.vy = 0; c.vz = 0;
+        c.rx = 0; c.ry = 0; c.rz = 0;
+        c.vrx = 0; c.vry = 0; c.vrz = 0;
+        c.rubber = 0;
+        c.falling = false;
+      }
+    } else if (
+      Math.abs(c.initX - c.x) > 0.01 ||
+      Math.abs(c.initY - c.y) > 0.01 ||
+      Math.abs(c.initZ - c.z) > 0.01
+    ) {
+      // 再浮上中（または初期位置からズレている時）：光を当てても勝手に落ちず、ふわふわ戻る
+      c.vx *= 0.92;
+      c.vz *= 0.92;
+      c.x += (c.initX - c.x) * 1.2 * dt + c.vx * dt;
+      c.z += (c.initZ - c.z) * 1.2 * dt + c.vz * dt;
+      c.vy += (c.initY - c.y) * 2.5 * dt;
+      c.vy *= 0.92;
+      c.y += c.vy * dt;
+
+      c.rx *= 0.92;
+      c.ry *= 0.92;
+      c.rz *= 0.92;
+      c.vrx = 0; c.vry = 0; c.vrz = 0;
+
+      if (
+        Math.abs(c.initX - c.x) < 0.08 &&
+        Math.abs(c.initY - c.y) < 0.08 &&
+        Math.abs(c.initZ - c.z) < 0.08 &&
+        Math.abs(c.vy) < 0.15
+      ) {
+        c.x = c.initX; c.y = c.initY; c.z = c.initZ;
+        c.vx = 0; c.vy = 0; c.vz = 0;
+        c.rx = 0; c.ry = 0; c.rz = 0;
+      }
+    }
+    c.squashV += (1.0 - c.squash) * 85 * dt;
+    c.squashV *= 0.88;
+    c.squash = Math.max(0.55, Math.min(1.45, c.squash + c.squashV * dt));
+
+    c.bendV += (0 - c.bend) * params.springK * 1.1 * dt;
+    c.bendV *= 0.90;
+    c.bend = Math.max(-1.5, Math.min(1.5, c.bend + c.bendV * dt));
+  }
+
+  for (let i = boostParticles.length - 1; i >= 0; i--) {
+    const p = boostParticles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      boostParticles.splice(i, 1);
+      continue;
+    }
+    p.vy -= 18.0 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+  }
+
+  for (let i = smokeParticles.length - 1; i >= 0; i--) {
+    const s = smokeParticles[i];
+    s.life -= dt;
+    if (s.life <= 0) {
+      smokeParticles.splice(i, 1);
+      continue;
+    }
+    s.vx *= Math.pow(0.18, dt);
+    s.vz *= Math.pow(0.18, dt);
+    s.vy += 1.4 * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.z += s.vz * dt;
+    s.size += s.grow * dt;
+  }
+
+  for (let i = flyingFloorFlaps.length - 1; i >= 0; i--) {
+    const f = flyingFloorFlaps[i];
+    f.life -= dt;
+    if (f.life <= 0) {
+      flyingFloorFlaps.splice(i, 1);
+      continue;
+    }
+    f.vy -= 9.5 * dt;
+    f.vx *= Math.pow(0.55, dt);
+    f.vz *= Math.pow(0.55, dt);
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.z += f.vz * dt;
+    f.rx += f.vrx * dt;
+    f.ry += f.vry * dt;
+    f.rz += f.vrz * dt;
+  }
+
+  if (player.isFlipping) {
+    player.flipAngle += (Math.PI * 2 / player.flipDuration) * dt;
+  }
+
+  goal.angle += 2.2 * dt;
+  if (!goal.cleared && Math.hypot(player.x - goal.x, player.z - goal.z) < 1.3 && Math.abs(player.y + 0.7 - goal.y) < 1.5) {
+    goal.cleared = true;
+    document.getElementById('status').textContent = 'STAGE CLEAR!! おめでとう、アニキ！ (RESTARTで再挑戦)';
+    spawnBoostParticles(goal.x, goal.y, goal.z, 0, 6.0, 0);
+  }
+
+  const camInX = Math.abs(pad.camX) > 0.12 ? pad.camX : vInput.camX;
+  const camInY = Math.abs(pad.camY) > 0.12 ? pad.camY : vInput.camY;
+  if (Math.abs(camInX) > 0.12) {
+    cam.yaw -= camInX * 2.4 * dt;
+  }
+  if (Math.abs(camInY) > 0.12) {
+    cam.pitch = Math.max(0.15, Math.min(1.05, cam.pitch + camInY * 1.5 * dt));
+  }
+  // 注視点（プレイヤー周辺）を中心に公転・仰角回転するカメラ
+  const targetLookX = player.x;
+  const targetLookY = Math.max(0, player.y) + 1.2;
+  const targetLookZ = player.z;
+  cam.lookX += (targetLookX - cam.lookX) * 0.18;
+  cam.lookY += (targetLookY - cam.lookY) * 0.18;
+  cam.lookZ += (targetLookZ - cam.lookZ) * 0.18;
+
+  const camDist = 12.6;
+  const horizDist = Math.cos(cam.pitch) * camDist;
+  const vertDist = Math.sin(cam.pitch) * camDist;
+  cam.x = cam.lookX - Math.sin(cam.yaw) * horizDist;
+  cam.z = cam.lookZ - Math.cos(cam.yaw) * horizDist;
+  cam.y = cam.lookY + vertDist;
+  if (camShake > 0.001) {
+    camShakeTime += dt;
+    camShakeX = 0;
+    camShakeY = Math.sin(camShakeTime * 46.0) * camShake;
+    camShake *= Math.pow(0.08, dt);
+  } else {
+    camShake = 0;
+    camShakeX = 0;
+    camShakeY = 0;
+    camShakeTime = 0;
+  }
+}
+
+function drawBuilding(b) {
+  const curH = b.h * b.squash;
+  const stretchXZ = 1 / Math.sqrt(Math.max(0.5, b.squash));
+  const curW = b.w * stretchXZ;
+  const curD = b.d * stretchXZ;
+
+  const center = vec3(b.x, b.y + curH * 0.5, b.z);
+
+  const [wallR, wallG, wallB] = b.wallColor || [235, 228, 212];
+
+  // 本体（重心を中心に剛体回転＋ラティスしなり変形）
+  drawDeformedBox(
+    center,
+    vec3(curW, curH, curD),
+    b.rx, b.ry, b.rz,
+    wallR, wallG, wallB,
+    b.bend, b.bendX, b.bendZ
+  );
+
+  // ビルっぽい建物：窓の帯と屋上ペントハウスを追加
+  if (b.isSkyscraper) {
+    const floors = Math.max(2, Math.floor(b.h / 1.1));
+    for (let f = 0; f < floors; f++) {
+      const wyLocal = -curH * 0.5 + (f + 0.55) * (curH / floors);
+      let wOff = rotX(vec3(0, wyLocal, 0), b.rx);
+      wOff = rotZ(wOff, b.rz);
+      wOff = rotY(wOff, b.ry);
+      drawBox(
+        add(center, wOff),
+        vec3(curW + 0.06, 0.24 * b.squash, curD + 0.06),
+        b.rx, b.ry, b.rz,
+        65, 130, 185
+      );
+    }
+  }
+
+  // 屋根（重心からのローカルオフセットを同じ剛体回転で変換）
+  const [rr, rg, rb] = b.roofColor;
+  const roofH = b.isSkyscraper ? 0.35 : (b.isTower ? 0.7 : 0.4);
+  const roofLocal = vec3(0, curH * 0.5 + roofH * 0.5, 0);
+  let rOff = rotX(roofLocal, b.rx);
+  rOff = rotZ(rOff, b.rz);
+  rOff = rotY(rOff, b.ry);
+  const roofPos = add(center, rOff);
+
+  if (b.isTower) {
+    drawBox(
+      roofPos,
+      vec3(curW * 0.85, roofH, curD * 0.85),
+      b.rx, b.ry, b.rz,
+      rr, rg, rb
+    );
+  } else {
+    drawBox(
+      roofPos,
+      vec3(curW + 0.25, roofH, curD + 0.25),
+      b.rx, b.ry, b.rz,
+      rr, rg, rb
+    );
+  }
+}
+
+function render() {
+  drawBackground();
+
+  function renderLayer(layerVerts, nx, nz) {
+    const getV = (ix, iz) => layerVerts[iz * (nx + 1) + ix];
+    const isCellHole = (cx, cz) => {
+      if (cx < 0 || cx >= nx || cz < 0 || cz >= nz) return true;
+      return getV(cx, cz).hole || getV(cx + 1, cz).hole ||
+             getV(cx, cz + 1).hole || getV(cx + 1, cz + 1).hole;
+    };
+    const drawHoleWall = (pA, pB) => {
+      const depth = 2.6;
+      const bA = { x: pA.x, y: pA.y - depth, z: pA.z };
+      const bB = { x: pB.x, y: pB.y - depth, z: pB.z };
+      const n = normalize(cross(sub(pB, pA), sub(bA, pA)));
+      const [wr, wg, wb] = shadeColor(n, 92, 68, 48);
+      drawTriangle(pA, bB, bA, wr, wg, wb, false, false, [1.5, -0.3, -0.3]);
+      drawTriangle(pA, pB, bB, wr, wg, wb, false, false, [1.5, 1.5, -0.3]);
+    };
+
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const v00 = getV(ix, iz);
+        const v10 = getV(ix + 1, iz);
+        const v01 = getV(ix, iz + 1);
+        const v11 = getV(ix + 1, iz + 1);
+
+        if (v00.hole || v10.hole || v01.hole || v11.hole) continue;
+
+        const dxC = v00.x - cam.x;
+        const dzC = v00.z - cam.z;
+        if (dxC * dxC + dzC * dzC > 1300) continue;
+
+        const isChecker = (ix + iz) % 2 === 0;
+        const maxBounces = Math.max(v00.bounces, v10.bounces, v01.bounces, v11.bounces);
+        const mat = v00.mat;
+
+        // 上向き法線 (0, +1, 0) に一致する反時計回り頂点順
+        const tris = [
+          [v00, v01, v11],
+          [v00, v11, v10]
+        ];
+
+        for (const t of tris) {
+          const n = normalize(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+          let r, g, b;
+          if (maxBounces >= 2) {
+            r = isChecker ? 255 : 220;
+            g = isChecker ? 40 : 90;
+            b = isChecker ? 40 : 60;
+          } else if (maxBounces === 1) {
+            r = isChecker ? 255 : 235;
+            g = isChecker ? 225 : 195;
+            b = isChecker ? 50 : 40;
+          } else if (mat === 'road') {
+            r = isChecker ? 185 : 172;
+            g = isChecker ? 172 : 160;
+            b = isChecker ? 148 : 138;
+          } else if (mat === 'mountain') {
+            r = isChecker ? 165 : 150;
+            g = isChecker ? 158 : 144;
+            b = isChecker ? 150 : 136;
+          } else if (mat === 'dirt') {
+            r = isChecker ? 168 : 152;
+            g = isChecker ? 128 : 114;
+            b = isChecker ? 86 : 74;
+          } else {
+            const hColor = Math.max(-20, Math.min(30, Math.floor(t[0].y * 12)));
+            r = (isChecker ? 105 : 88) + hColor;
+            g = (isChecker ? 192 : 170) + hColor;
+            b = (isChecker ? 85 : 70);
+          }
+
+          const [cr, cg, cb] = shadeColor(n, r, g, b);
+          drawTriangle(t[0], t[1], t[2], cr, cg, cb);
+        }
+
+        if (isCellHole(ix, iz - 1)) drawHoleWall(v00, v10);
+        if (isCellHole(ix, iz + 1)) drawHoleWall(v11, v01);
+        if (isCellHole(ix - 1, iz)) drawHoleWall(v01, v00);
+        if (isCellHole(ix + 1, iz)) drawHoleWall(v10, v11);
+      }
+    }
+  }
+
+  for (let i = LAYER_LIST.length - 1; i >= 0; i--) {
+    const l = LAYER_LIST[i];
+    renderLayer(l.verts, l.nx, l.nz);
+  }
+
+  if (!goal.cleared) {
+    const gy = goal.y + Math.sin(goal.angle * 1.5) * 0.25;
+    drawBox(vec3(goal.x, gy, goal.z), vec3(0.75, 0.75, 0.75), goal.angle * 0.7, goal.angle, 0.4, 255, 220, 40);
+    drawBox(vec3(goal.x, gy, goal.z), vec3(0.55, 0.55, 0.55), -goal.angle * 0.5, goal.angle + 0.8, -0.4, 255, 250, 140);
+  }
+
+  for (const b of buildings) {
+    const dxB = b.x - cam.x;
+    const dzB = b.z - cam.z;
+    if (dxB * dxB + dzB * dzB < 1100) {
+      drawBuilding(b);
+    }
+  }
+
+  const playerProj = project(vec3(player.x, player.y + 0.7, player.z));
+  for (const c of clouds) {
+    const curH = c.sy * c.squash;
+    const stretchXZ = 1 / Math.sqrt(Math.max(0.5, c.squash));
+    const cr = 250;
+    const cg = 252;
+    const cb = 255;
+
+    let ditherCloud = false;
+    if (playerProj) {
+      const cloudProj = project(vec3(c.x, c.y, c.z));
+      if (cloudProj && cloudProj.z < playerProj.z) {
+        const radX = (FOV / cloudProj.z) * (c.sx * stretchXZ * 0.55) + 14;
+        const radY = (FOV / cloudProj.z) * (curH * 0.65) + 18;
+        if (Math.abs(cloudProj.x - playerProj.x) < radX &&
+            Math.abs(cloudProj.y - playerProj.y) < radY) {
+          ditherCloud = true;
+        }
+      }
+    }
+
+    drawDeformedBox(
+      vec3(c.x, c.y, c.z),
+      vec3(c.sx * stretchXZ, curH, c.sz * stretchXZ),
+      c.rx, c.ry, c.rz,
+      cr, cg, cb,
+      c.bend, c.bendX, c.bendZ,
+      ditherCloud
+    );
+  }
+
+  // スクリーン空間シャドウマスク（Zバッファからワールド座標を復元して影を投影）
+  {
+    const camX = cam.x + camShakeX;
+    const camY = cam.y + camShakeY;
+    const camZ = cam.z;
+    const { fx, fy, fz, rx, ry, rz, ux, uy, uz } = getCamBasis();
+    const invFOV = 1 / FOV;
+    const halfW = W * 0.5;
+    const halfH = H * 0.5;
+
+    for (let y = 0; y < H; y++) {
+      const ny = (halfH - (y + 0.5)) * invFOV;
+      const rowOffset = y * W;
+      for (let x = 0; x < W; x++) {
+        const idx = rowOffset + x;
+        const z2 = zBuf[idx];
+        if (z2 >= 9999) continue;
+
+        const x2 = ((x + 0.5) - halfW) * z2 * invFOV;
+        const y2 = ny * z2;
+
+        const wx = camX + x2 * rx + y2 * ux + z2 * fx;
+        const wy = camY + x2 * ry + y2 * uy + z2 * fy;
+        const wz = camZ + x2 * rz + y2 * uz + z2 * fz;
+
+        if (wy <= player.y + 0.15) {
+          const heightDiff = Math.max(0, player.y - wy);
+          const shadowR = Math.max(0.24, 0.55 - heightDiff * 0.032);
+          const dSq = (wx - player.x) * (wx - player.x) + (wz - player.z) * (wz - player.z);
+          if (dSq <= shadowR * shadowR) {
+            const dst = buf32[idx];
+            const r = ((dst & 0xff) * 0.48) | 0;
+            const g = (((dst >> 8) & 0xff) * 0.48) | 0;
+            const b = (((dst >> 16) & 0xff) * 0.48) | 0;
+            buf32[idx] = (255 << 24) | (b << 16) | (g << 8) | r;
+          }
+        }
+      }
+    }
+  }
+
+  drawHumanoid(
+    player.x, player.y, player.z,
+    player.yaw, player.animTimer,
+    !player.onGround && player.trampolineState === 'none',
+    player.isMoving,
+    player.trampolineState !== 'none',
+    player.flipAngle
+  );
+
+
+
+  // 着地時の煙エフェクト描画
+  for (const s of smokeParticles) {
+    const fade = Math.max(0, Math.min(1, s.life / s.maxLife));
+    const r = s.isRubber ? Math.floor(245 * fade + 160 * (1 - fade)) : Math.floor(235 * fade + 150 * (1 - fade));
+    const g = s.isRubber ? Math.floor(205 * fade + 145 * (1 - fade)) : Math.floor(235 * fade + 150 * (1 - fade));
+    const b = s.isRubber ? Math.floor(240 * fade + 170 * (1 - fade)) : Math.floor(240 * fade + 155 * (1 - fade));
+    drawBox(vec3(s.x, s.y, s.z), vec3(s.size, s.size, s.size), 0.3, s.life * 2.5, -0.2, r, g, b);
+  }
+
+  // 地面から切り離されて回転しながら舞い上がる床ポリゴン片の描画
+  for (const f of flyingFloorFlaps) {
+    const scale = Math.min(1.0, (f.life / f.maxLife) * 2.2);
+    const hw = f.halfW * scale;
+    const hd = f.halfD * scale;
+    const center = vec3(f.x, f.y, f.z);
+    const xf = (v) => add(center, rotY(rotZ(rotX(v, f.rx), f.rz), f.ry));
+    const c00 = xf(vec3(-hw, 0, -hd));
+    const c10 = xf(vec3( hw, 0, -hd));
+    const c01 = xf(vec3(-hw, 0,  hd));
+    const c11 = xf(vec3( hw, 0,  hd));
+
+    // スクリーン座標(X右・Y下)で反時計回り(area < 0)になるよう頂点順を指定
+    const n1 = normalize(cross(sub(c01, c00), sub(c11, c00)));
+    const [cr1, cg1, cb1] = shadeColor(n1, f.r, f.g, f.b);
+    drawTriangle(c00, c01, c11, cr1, cg1, cb1);
+
+    const n2 = normalize(cross(sub(c11, c00), sub(c10, c00)));
+    const [cr2, cg2, cb2] = shadeColor(n2, f.r, f.g, f.b);
+    drawTriangle(c00, c11, c10, cr2, cg2, cb2);
+  }
+
+  // 光の粒子エフェクト描画
+  for (const p of boostParticles) {
+    const sp = project(p);
+    if (!sp) continue;
+    const sx = Math.floor(sp.x);
+    const sy = Math.floor(sp.y);
+    for (let dy = 0; dy <= 1; dy++) {
+      for (let dx = 0; dx <= 1; dx++) {
+        const px = sx + dx;
+        const py = sy + dy;
+        if (px >= 0 && px < W && py >= 0 && py < H) {
+          const idx = py * W + px;
+          if (sp.z < zBuf[idx]) {
+            const dst = buf32[idx];
+            const dr = Math.min(255, (dst & 0xff) + 180);
+            const dg = Math.min(255, ((dst >> 8) & 0xff) + 210);
+            const db = Math.min(255, ((dst >> 16) & 0xff) + 110);
+            buf32[idx] = (255 << 24) | (db << 16) | (dg << 8) | dr;
+          }
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
