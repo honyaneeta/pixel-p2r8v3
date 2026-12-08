@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>WebGPU 3D Smoke & Fog Simulation (v15)</title>
+  <title>WebGPU 3D Smoke & Fog Simulation (v16)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -81,7 +81,7 @@
     <div class="flex items-center justify-between gap-2">
       <div>
         <div class="flex items-center gap-1.5">
-          <h1 class="text-sm font-bold text-white tracking-tight">WebGPU 3D Fluid <span class="text-sky-400 font-normal">v15</span></h1>
+          <h1 class="text-sm font-bold text-white tracking-tight">WebGPU 3D Fluid <span class="text-sky-400 font-normal">v16</span></h1>
           <span id="gamepadBadge" class="hidden rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 border border-emerald-500/30">
             🎮 Pad
           </span>
@@ -680,12 +680,12 @@
           let wz = f32(c.z) + 0.5 - halfN - params.cylZ;
           let wy = f32(c.y) + 0.5;
           let rXZ = length(vec2<f32>(wx, wz));
-          if (rXZ > 0.2 && rXZ < 16.0 && wy < 10.0) {
-            let falloff = (1.0 - rXZ / 16.0) * (1.0 - wy / 10.0);
+          if (rXZ > 0.2 && rXZ < 22.0 && wy < 14.0) {
+            let falloff = (1.0 - rXZ / 22.0) * (1.0 - wy / 14.0);
             let dirXZ = normalize(vec2<f32>(wx, wz));
-            vel.x += dirXZ.x * params.landImpulse * falloff * 1.4;
-            vel.z += dirXZ.y * params.landImpulse * falloff * 1.4;
-            vel.y += params.landImpulse * falloff * 0.35;
+            vel.x += dirXZ.x * params.landImpulse * falloff * 1.6;
+            vel.z += dirXZ.y * params.landImpulse * falloff * 1.6;
+            vel.y += params.landImpulse * falloff * 0.45;
           }
         }
 
@@ -1826,13 +1826,11 @@
             if (cylY <= 0.0) {
               cylY = 0.0;
               if (prevCylY > 0.05) {
-                landImpulse = 1.0;
+                landImpulse = 1.8;
               }
               cylVy = 0.0;
             }
           }
-          landImpulse *= 0.72;
-          if (landImpulse < 0.01) landImpulse = 0.0;
 
           // Movement: Field Scrolling in Move Mode, or Direct Cylinder Movement otherwise
           let scrollDx = 0.0;
@@ -1919,6 +1917,10 @@
               worldZ, landImpulse, isSucking ? 1.0 : 0.0, facingDirX,
               facingDirZ, 0.0, 0.0, 0.0
             ]));
+
+            // Decay landImpulse only after sending it to GPU while playing
+            landImpulse *= 0.85;
+            if (landImpulse < 0.01) landImpulse = 0.0;
 
             const pass = encoder.beginComputePass();
             const dispatch = (pipeline, inA, inB, inC, out) => {
