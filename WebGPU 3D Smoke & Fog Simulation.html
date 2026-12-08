@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WebGPU 3D Smoke & Fog Simulation (v15)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #090b10;
+      color: #e2e8f0;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    button, input, label, div, span {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: #334155;
+      border-radius: 999px;
+      outline: none;
+      touch-action: pan-x;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+  </style>
+</head>
+<body oncontextmenu="return false;">
+
+  <!-- Main WebGPU Canvas -->
+  <canvas id="gpuCanvas"></canvas>
+
+  <!-- WebGPU Error / Fallback Message Box -->
+  <div id="errorBox" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6">
+    <div class="max-w-md rounded-2xl border border-red-500/30 bg-slate-900 p-6 shadow-2xl">
+      <h2 class="text-lg font-bold text-red-400 mb-2">WebGPU Not Supported</h2>
+      <p id="errorMsg" class="text-sm text-slate-300 leading-relaxed mb-4">
+        お使いのブラウザまたはデバイスはWebGPUをサポートしていません。最新のChrome、Edge、またはSafari（WebGPU有効）をお試しください。
+      </p>
+      <button onclick="location.reload()" class="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-sm font-medium text-white transition">
+        再読み込み
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-Left Info & Collapsible Controls Overlay -->
+  <div id="uiPanel" class="fixed top-4 left-4 z-20 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-700/50 bg-slate-900/75 backdrop-blur-md p-3.5 shadow-xl transition-all duration-200">
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-1.5">
+          <h1 class="text-sm font-bold text-white tracking-tight">WebGPU 3D Fluid <span class="text-sky-400 font-normal">v15</span></h1>
+          <span id="gamepadBadge" class="hidden rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 border border-emerald-500/30">
+            🎮 Pad
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400">64³ Grid • Key / Gamepad / Touch</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <div id="fpsBadge" class="rounded-lg bg-slate-800/90 px-2 py-1 text-[11px] font-mono text-emerald-400 border border-slate-700/50">
+          -- FPS
+        </div>
+        <button id="btnMoveMode" type="button"
+          class="rounded-lg bg-indigo-600/90 hover:bg-indigo-500 active:bg-indigo-400 px-2.5 py-1 text-[11px] font-semibold text-white border border-indigo-400/40 transition cursor-pointer">
+          移動モード
+        </button>
+        <button id="btnToggleUI" type="button" aria-expanded="true" aria-label="Toggle UI"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 px-2.5 py-1 text-[11px] font-medium text-slate-200 border border-slate-700/70 transition cursor-pointer">
+          隠す
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Body -->
+    <div id="uiBody" class="mt-3 max-h-[75vh] overflow-y-auto pr-1">
+      <!-- Mode Selector -->
+      <div class="mb-3">
+        <label class="block text-[11px] text-slate-400 mb-1.5">Simulation Mode</label>
+        <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-950/60 p-1 border border-slate-800">
+          <button id="modeSmoke" class="rounded-lg py-1.5 px-1 text-[11px] font-medium transition bg-sky-500 text-slate-950">
+            上昇する煙
+          </button>
+          <button id="modeFog" class="rounded-lg py-1.5 px-1 text-[11px] font-medium transition text-slate-300 hover:text-white">
+            床に溜まる霧
+          </button>
+          <button id="modeBoth" class="rounded-lg py-1.5 px-1 text-[11px] font-medium transition text-slate-300 hover:text-white">
+            両方
+          </button>
+        </div>
+      </div>
+
+      <!-- Emitter Mode Selector -->
+      <div class="mb-3">
+        <label class="block text-[11px] text-slate-400 mb-1.5">発生源 (Emitter Mode)</label>
+        <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-950/60 p-1 border border-slate-800">
+          <button id="emitCenter" class="rounded-lg py-1.5 px-2 text-[11px] font-medium transition bg-sky-500 text-slate-950">
+            中央
+          </button>
+          <button id="emitFloorNoise" class="rounded-lg py-1.5 px-2 text-[11px] font-medium transition text-slate-300 hover:text-white">
+            床全体ノイズ
+          </button>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-2 mb-4">
+        <button id="btnPlayPause" class="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-2 text-xs transition shadow-sm">
+          Pause
+        </button>
+        <button id="btnReset" class="rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium py-2 text-xs border border-slate-700 transition">
+          Reset
+        </button>
+      </div>
+
+      <!-- Simulation Parameters -->
+      <div class="space-y-3 text-xs">
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Buoyancy / Gravity (浮力/重力)</span>
+            <span id="valBuoyancy" class="font-mono text-sky-400">2.2</span>
+          </div>
+          <input id="sliderBuoyancy" type="range" min="0.2" max="5.0" step="0.1" value="2.2" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>揺らぎ (Turbulence)</span>
+            <span id="valTurbulence" class="font-mono text-sky-400">1.0</span>
+          </div>
+          <input id="sliderTurbulence" type="range" min="0.0" max="3.0" step="0.1" value="1.0" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Smoke Dissipation (煙の減衰)</span>
+            <span id="valDissipation" class="font-mono text-sky-400">0.985</span>
+          </div>
+          <input id="sliderDissipation" type="range" min="0.950" max="0.999" step="0.001" value="0.985" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-slate-300 mb-1">
+            <span>Emitter Radius (発生源半径)</span>
+            <span id="valRadius" class="font-mono text-sky-400">4.5</span>
+          </div>
+          <input id="sliderRadius" type="range" min="1.5" max="10.0" step="0.5" value="4.5" class="w-full" />
+        </div>
+
+        <!-- Height Cap Controls -->
+        <div class="pt-2 border-t border-slate-800/60">
+          <div class="flex items-center justify-between text-slate-300 mb-1.5">
+            <label for="toggleHeightCap" class="cursor-pointer select-none">高さ制限 (Height Cap)</label>
+            <input id="toggleHeightCap" type="checkbox" class="h-4 w-4 rounded border-slate-600 bg-slate-800 text-sky-500 focus:ring-sky-500 cursor-pointer" />
+          </div>
+          <div id="heightCapSliderWrap" class="opacity-50 pointer-events-none transition-opacity">
+            <div class="flex justify-between text-slate-300 mb-1">
+              <span>高さ上限グリッド (Max Height)</span>
+              <span id="valMaxHeight" class="font-mono text-sky-400">24</span>
+            </div>
+            <input id="sliderMaxHeight" type="range" min="4" max="64" step="1" value="24" class="w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Legend & Controls Hint -->
+      <div class="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-1">
+        <div class="flex items-center justify-between">
+          <span>Axes: <span class="text-red-400 font-semibold">X</span> <span class="text-emerald-400 font-semibold">Y(Up)</span> <span class="text-blue-400 font-semibold">Z</span></span>
+          <span>Cylinder: Ø3 × H6</span>
+        </div>
+        <p class="text-slate-500">Key: WASD/Arrows Move • Space Jump • E/Shift/F Suction • Q/R Cam</p>
+        <p class="text-slate-500">Pad: L-Stick Move • R-Stick Cam • A Jump • X/B/LT/RT Suction</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Virtual Controller Overlay (Visible in Move Mode) -->
+  <div id="virtualController" class="hidden fixed inset-x-0 bottom-0 z-20 pointer-events-none px-5 pb-6 pt-2 flex items-end justify-between">
+    <!-- Left Analog Stick -->
+    <div id="stickBase" class="pointer-events-auto relative w-32 h-32 rounded-full bg-slate-900/60 border-2 border-slate-600/60 backdrop-blur-md shadow-2xl flex items-center justify-center touch-none">
+      <div class="absolute inset-3 rounded-full border border-slate-700/50 pointer-events-none"></div>
+      <div id="stickKnob" class="w-12 h-12 rounded-full bg-sky-400/90 border-2 border-white/80 shadow-lg pointer-events-none"></div>
+    </div>
+
+    <!-- Right Action Buttons (Suction & Jump) -->
+    <div class="pointer-events-auto flex items-end gap-3.5">
+      <button id="btnSuction" type="button"
+        class="w-20 h-20 rounded-full bg-cyan-600/80 hover:bg-cyan-500/90 active:scale-95 border-2 border-cyan-300/60 backdrop-blur-md shadow-xl flex flex-col items-center justify-center text-white font-bold text-xs transition touch-none">
+        <span class="text-base leading-none mb-1">🌀</span>
+        <span>吸い込み</span>
+      </button>
+
+      <button id="btnJump" type="button"
+        class="w-24 h-24 rounded-full bg-amber-500/85 hover:bg-amber-400/95 active:scale-95 border-2 border-amber-200/70 backdrop-blur-md shadow-xl flex flex-col items-center justify-center text-slate-950 font-bold text-sm transition touch-none">
+        <span class="text-lg leading-none mb-0.5">⬆️</span>
+        <span>JUMP</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Minimal 3D Math Utilities (Mat4)
+    // =========================================================================
+    const Mat4 = {
+      perspective(fovy, aspect, near, far) {
+        const f = 1.0 / Math.tan(fovy / 2);
+        const nf = 1 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, 2 * far * near * nf, 0
+        ]);
+      },
+      lookAt(eye, center, up) {
+        let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+        let len = Math.hypot(zx, zy, zz);
+        zx /= len; zy /= len; zz /= len;
+
+        let xx = up[1] * zz - up[2] * zy;
+        let xy = up[2] * zx - up[0] * zz;
+        let xz = up[0] * zy - up[1] * zx;
+        len = Math.hypot(xx, xy, xz);
+        if (len > 0) { xx /= len; xy /= len; xz /= len; }
+
+        let yx = zy * xz - zz * xy;
+        let yy = zz * xx - zx * xz;
+        let yz = zx * xy - zy * xx;
+
+        return new Float32Array([
+          xx, yx, zx, 0,
+          xy, yy, zy, 0,
+          xz, yz, zz, 0,
+          -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+          -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+          -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+          1
+        ]);
+      },
+      multiply(a, b) {
+        const out = new Float32Array(16);
+        for (let i = 0; i < 4; i++) {
+          for (let j = 0; j < 4; j++) {
+            out[j * 4 + i] =
+              a[0 * 4 + i] * b[j * 4 + 0] +
+              a[1 * 4 + i] * b[j * 4 + 1] +
+              a[2 * 4 + i] * b[j * 4 + 2] +
+              a[3 * 4 + i] * b[j * 4 + 3];
+          }
+        }
+        return out;
+      },
+      invert(m) {
+        const out = new Float32Array(16);
+        const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3];
+        const a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];
+        const a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11];
+        const a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15];
+
+        const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10;
+        const b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
+        const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+        const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
+        const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31;
+        const b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+
+        let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+        if (!det) return out;
+        det = 1.0 / det;
+
+        out[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det;
+        out[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+        out[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det;
+        out[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+        out[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det;
+        out[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+        out[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det;
+        out[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+        out[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det;
+        out[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+        out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det;
+        out[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+        out[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det;
+        out[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+        out[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det;
+        out[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+        return out;
+      }
+    };
+
+    // =========================================================================
+    // 2. WGSL Shaders (Compute + Render)
+    // =========================================================================
+    const GRID_SIZE = 64;
+
+    const computeWGSL = /* wgsl */`
+      struct SimParams {
+        gridSize: f32,
+        dt: f32,
+        buoyancy: f32,
+        dissipation: f32,
+
+        emitterRadius: f32,
+        time: f32,
+        cylX: f32,
+        cylZ: f32,
+
+        cylVx: f32,
+        cylVz: f32,
+        cylRadius: f32,
+        cylHeight: f32,
+
+        simMode: f32,
+        turbulence: f32,
+        emitterMode: f32,
+        heightLimit: f32,
+
+        cylY: f32,
+        scrollDx: f32,
+        scrollDz: f32,
+        worldX: f32,
+
+        worldZ: f32,
+        landImpulse: f32,
+        suction: f32,
+        facingX: f32,
+
+        facingZ: f32,
+        pad0: f32,
+        pad1: f32,
+        pad2: f32,
+      };
+
+      @group(0) @binding(0) var<uniform> params: SimParams;
+      @group(0) @binding(1) var linearSampler: sampler;
+      @group(0) @binding(2) var texInA: texture_3d<f32>;
+      @group(0) @binding(3) var texInB: texture_3d<f32>;
+      @group(0) @binding(4) var texInC: texture_3d<f32>;
+      @group(0) @binding(5) var texOut: texture_storage_3d<rgba16float, write>;
+
+      fn inBounds(c: vec3<i32>, N: i32) -> bool {
+        return all(c >= vec3<i32>(0)) && all(c < vec3<i32>(N));
+      }
+
+      fn sanitizeVec3(v: vec3<f32>) -> vec3<f32> {
+        let isBad = any(v != v) || any(abs(v) > vec3<f32>(1e4));
+        return select(v, vec3<f32>(0.0), vec3<bool>(isBad));
+      }
+
+      fn sanitizeVec2(v: vec2<f32>) -> vec2<f32> {
+        let isBad = any(v != v) || any(abs(v) > vec2<f32>(1e4));
+        return select(v, vec2<f32>(0.0), vec2<bool>(isBad));
+      }
+
+      fn clampVel(v: vec3<f32>, maxSpeed: f32) -> vec3<f32> {
+        let s = sanitizeVec3(v);
+        let len = length(s);
+        if (len > maxSpeed) {
+          return s * (maxSpeed / len);
+        }
+        return s;
+      }
+
+      fn isInsideCylinder(c: vec3<i32>) -> bool {
+        let halfN = params.gridSize * 0.5;
+        let wx = f32(c.x) + 0.5 - halfN;
+        let wy = f32(c.y) + 0.5;
+        let wz = f32(c.z) + 0.5 - halfN;
+        let dx = wx - params.cylX;
+        let dz = wz - params.cylZ;
+        return (dx * dx + dz * dz <= params.cylRadius * params.cylRadius) &&
+               (wy >= params.cylY && wy <= params.cylY + params.cylHeight);
+      }
+
+      fn hash31(p: vec3<f32>) -> f32 {
+        var q = fract(p * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+
+      fn noise3D(p: vec3<f32>) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let u = f * f * (3.0 - 2.0 * f);
+
+        let n000 = hash31(i + vec3<f32>(0.0, 0.0, 0.0));
+        let n100 = hash31(i + vec3<f32>(1.0, 0.0, 0.0));
+        let n010 = hash31(i + vec3<f32>(0.0, 1.0, 0.0));
+        let n110 = hash31(i + vec3<f32>(1.0, 1.0, 0.0));
+        let n001 = hash31(i + vec3<f32>(0.0, 0.0, 1.0));
+        let n101 = hash31(i + vec3<f32>(1.0, 0.0, 1.0));
+        let n011 = hash31(i + vec3<f32>(0.0, 1.0, 1.0));
+        let n111 = hash31(i + vec3<f32>(1.0, 1.0, 1.0));
+
+        let nx00 = mix(n000, n100, u.x);
+        let nx10 = mix(n010, n110, u.x);
+        let nx01 = mix(n001, n101, u.x);
+        let nx11 = mix(n011, n111, u.x);
+
+        let nxy0 = mix(nx00, nx10, u.y);
+        let nxy1 = mix(nx01, nx11, u.y);
+
+        return mix(nxy0, nxy1, u.z) * 2.0 - 1.0;
+      }
+
+      fn fbmFloor(p: vec3<f32>) -> f32 {
+        var val = 0.0;
+        var amp = 0.5;
+        var pos = p;
+        for (var i = 0; i < 3; i++) {
+          val += amp * (noise3D(pos) * 0.5 + 0.5);
+          pos = pos * 2.05 + vec3<f32>(13.1, 7.7, 19.3);
+          amp *= 0.5;
+        }
+        return val;
+      }
+
+      fn samplePotential(p: vec3<f32>) -> vec3<f32> {
+        return vec3<f32>(
+          noise3D(p),
+          noise3D(p + vec3<f32>(31.4, 17.2, 53.1)),
+          noise3D(p + vec3<f32>(13.7, 47.9, 23.5))
+        );
+      }
+
+      fn curlNoise(p: vec3<f32>) -> vec3<f32> {
+        let e = 0.05;
+        let dx = vec3<f32>(e, 0.0, 0.0);
+        let dy = vec3<f32>(0.0, e, 0.0);
+        let dz = vec3<f32>(0.0, 0.0, e);
+
+        let p_x0 = samplePotential(p - dx);
+        let p_x1 = samplePotential(p + dx);
+        let p_y0 = samplePotential(p - dy);
+        let p_y1 = samplePotential(p + dy);
+        let p_z0 = samplePotential(p - dz);
+        let p_z1 = samplePotential(p + dz);
+
+        let inv2e = 1.0 / (2.0 * e);
+        let x = (p_y1.z - p_y0.z - (p_z1.y - p_z0.y)) * inv2e;
+        let y = (p_z1.x - p_z0.x - (p_x1.z - p_x0.z)) * inv2e;
+        let z = (p_x1.y - p_x0.y - (p_y1.x - p_y0.x)) * inv2e;
+        return vec3<f32>(x, y, z);
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn advectVelocity(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        if (c.y == 0) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+        if (isInsideCylinder(c)) {
+          textureStore(texOut, c, vec4<f32>(params.cylVx, 0.0, params.cylVz, 0.0));
+          return;
+        }
+
+        let vel = clampVel(textureLoad(texInA, c, 0).xyz, 1.5);
+        let scroll = vec3<f32>(params.scrollDx, 0.0, params.scrollDz);
+        let pos = (vec3<f32>(c) + 0.5 - params.dt * vel * params.gridSize + scroll) / params.gridSize;
+        var newVel = textureSampleLevel(texInA, linearSampler, clamp(pos, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).xyz;
+        newVel = clampVel(newVel * 0.994, 1.5);
+
+        let halfN = params.gridSize * 0.5;
+        let wx = abs(f32(c.x) + 0.5 - halfN);
+        let wz = abs(f32(c.z) + 0.5 - halfN);
+        let edgeDist = max(wx, wz);
+        if (edgeDist > 26.0) {
+          let t = clamp((edgeDist - 26.0) / 6.0, 0.0, 1.0);
+          let damp = mix(1.0, 0.85, t);
+          newVel.x *= damp;
+          newVel.z *= damp;
+        }
+
+        if (params.heightLimit > 0.0 && f32(c.y) >= params.heightLimit) {
+          newVel.y = min(newVel.y, 0.0);
+        }
+
+        textureStore(texOut, c, vec4<f32>(newVel, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn advectDensityForward(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        if (isInsideCylinder(c) || (params.heightLimit > 0.0 && f32(c.y) >= params.heightLimit)) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+
+        let vel = clampVel(textureLoad(texInB, c, 0).xyz, 1.5);
+        let scroll = vec3<f32>(params.scrollDx, 0.0, params.scrollDz);
+        let pos = (vec3<f32>(c) + 0.5 - params.dt * vel * params.gridSize + scroll) / params.gridSize;
+
+        if (any(pos < vec3<f32>(0.0)) || any(pos > vec3<f32>(1.0))) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+
+        let den = sanitizeVec2(textureSampleLevel(texInA, linearSampler, pos, 0.0).xy);
+        textureStore(texOut, c, vec4<f32>(den, 0.0, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn maccormackDensity(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        if (isInsideCylinder(c) || (params.heightLimit > 0.0 && f32(c.y) >= params.heightLimit)) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+
+        let vel = clampVel(textureLoad(texInC, c, 0).xyz, 1.5);
+        let scroll = vec3<f32>(params.scrollDx, 0.0, params.scrollDz);
+        let posBack = (vec3<f32>(c) + 0.5 - params.dt * vel * params.gridSize + scroll) / params.gridSize;
+
+        if (any(posBack < vec3<f32>(0.0)) || any(posBack > vec3<f32>(1.0))) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+
+        let posFwd = (vec3<f32>(c) + 0.5 + params.dt * vel * params.gridSize - scroll) / params.gridSize;
+        let phiHat2 = sanitizeVec2(textureSampleLevel(texInB, linearSampler, clamp(posFwd, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).xy);
+
+        let phiN = sanitizeVec2(textureLoad(texInA, c, 0).xy);
+        let phiHat1 = sanitizeVec2(textureLoad(texInB, c, 0).xy);
+
+        var phiNew = phiHat1 + 0.5 * (phiN - phiHat2);
+
+        let p = posBack * params.gridSize - 0.5;
+        let i0 = clamp(vec3<i32>(floor(p)), vec3<i32>(0), vec3<i32>(N - 1));
+        let i1 = clamp(i0 + vec3<i32>(1), vec3<i32>(0), vec3<i32>(N - 1));
+
+        let c000 = textureLoad(texInA, vec3<i32>(i0.x, i0.y, i0.z), 0).xy;
+        let c100 = textureLoad(texInA, vec3<i32>(i1.x, i0.y, i0.z), 0).xy;
+        let c010 = textureLoad(texInA, vec3<i32>(i0.x, i1.y, i0.z), 0).xy;
+        let c110 = textureLoad(texInA, vec3<i32>(i1.x, i1.y, i0.z), 0).xy;
+        let c001 = textureLoad(texInA, vec3<i32>(i0.x, i0.y, i1.z), 0).xy;
+        let c101 = textureLoad(texInA, vec3<i32>(i1.x, i0.y, i1.z), 0).xy;
+        let c011 = textureLoad(texInA, vec3<i32>(i0.x, i1.y, i1.z), 0).xy;
+        let c111 = textureLoad(texInA, vec3<i32>(i1.x, i1.y, i1.z), 0).xy;
+
+        let minVal = min(min(min(c000, c100), min(c010, c110)), min(min(c001, c101), min(c011, c111)));
+        let maxVal = max(max(max(c000, c100), max(c010, c110)), max(max(c001, c101), max(c011, c111)));
+
+        phiNew = clamp(sanitizeVec2(phiNew), max(minVal, vec2<f32>(0.0)), min(maxVal, vec2<f32>(2.0)));
+        phiNew.x *= params.dissipation;
+        phiNew.y *= 0.9992;
+
+        if (params.suction > 0.5) {
+          let halfN = params.gridSize * 0.5;
+          let dir = normalize(vec3<f32>(params.facingX, 0.0, params.facingZ));
+          let intake = vec3<f32>(params.cylX + halfN, params.cylY + params.cylHeight * 0.5, params.cylZ + halfN) + dir * (params.cylRadius * 0.8);
+          let distToIntake = length((vec3<f32>(c) + 0.5) - intake);
+          if (distToIntake < 4.5) {
+            let eraseFade = mix(0.20, 0.85, distToIntake / 4.5);
+            phiNew *= eraseFade;
+          }
+        }
+
+        textureStore(texOut, c, vec4<f32>(phiNew, 0.0, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn computeVorticity(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        let vL = textureLoad(texInA, clamp(c - vec3<i32>(1, 0, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).xyz;
+        let vR = textureLoad(texInA, clamp(c + vec3<i32>(1, 0, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).xyz;
+        let vB = textureLoad(texInA, clamp(c - vec3<i32>(0, 1, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).xyz;
+        let vT = textureLoad(texInA, clamp(c + vec3<i32>(0, 1, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).xyz;
+        let vBack = textureLoad(texInA, clamp(c - vec3<i32>(0, 0, 1), vec3<i32>(0), vec3<i32>(N - 1)), 0).xyz;
+        let vFront = textureLoad(texInA, clamp(c + vec3<i32>(0, 0, 1), vec3<i32>(0), vec3<i32>(N - 1)), 0).xyz;
+
+        let omega = sanitizeVec3(0.5 * vec3<f32>(
+          (vT.z - vB.z) - (vFront.y - vBack.y),
+          (vFront.x - vBack.x) - (vR.z - vL.z),
+          (vR.y - vL.y) - (vT.x - vB.x)
+        ));
+        textureStore(texOut, c, vec4<f32>(omega, length(omega)));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn addForces(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        if (c.y == 0) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+        if (isInsideCylinder(c)) {
+          textureStore(texOut, c, vec4<f32>(params.cylVx, 0.0, params.cylVz, 0.0));
+          return;
+        }
+
+        var vel = clampVel(textureLoad(texInA, c, 0).xyz, 1.5);
+        let den = sanitizeVec2(textureLoad(texInB, c, 0).xy);
+
+        vel.y += params.dt * params.buoyancy * (den.x - den.y * 1.15);
+
+        let halfN = params.gridSize * 0.5;
+        let center = vec3<f32>(halfN, 4.0, halfN);
+        let rel = vec3<f32>(c) - center;
+        let distXZ = length(rel.xz);
+        if (distXZ < params.emitterRadius * 2.5 && f32(c.y) < 16.0) {
+          let angle = params.time * 2.2 + f32(c.y) * 0.25;
+          vel.x += cos(angle) * 0.15 * params.dt;
+          vel.z += sin(angle) * 0.15 * params.dt;
+        }
+
+        if (params.turbulence > 0.001) {
+          let noisePos = vec3<f32>(f32(c.x) + params.worldX, f32(c.y), f32(c.z) + params.worldZ) * 0.14
+                       + vec3<f32>(0.0, -params.time * 0.35, params.time * 0.2);
+          let curl = curlNoise(noisePos);
+          vel += curl * params.turbulence * 0.24 * params.dt;
+
+          let magL = textureLoad(texInC, clamp(c - vec3<i32>(1, 0, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).w;
+          let magR = textureLoad(texInC, clamp(c + vec3<i32>(1, 0, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).w;
+          let magB = textureLoad(texInC, clamp(c - vec3<i32>(0, 1, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).w;
+          let magT = textureLoad(texInC, clamp(c + vec3<i32>(0, 1, 0), vec3<i32>(0), vec3<i32>(N - 1)), 0).w;
+          let magBack = textureLoad(texInC, clamp(c - vec3<i32>(0, 0, 1), vec3<i32>(0), vec3<i32>(N - 1)), 0).w;
+          let magFront = textureLoad(texInC, clamp(c + vec3<i32>(0, 0, 1), vec3<i32>(0), vec3<i32>(N - 1)), 0).w;
+
+          let gradMag = 0.5 * vec3<f32>(magR - magL, magT - magB, magFront - magBack);
+          let gradLen = length(gradMag);
+          if (gradLen > 1e-5) {
+            let eta = gradMag / gradLen;
+            let omega = textureLoad(texInC, c, 0).xyz;
+            let vortForce = clampVel(cross(eta, omega) * params.turbulence * 1.1, 2.5);
+            vel += vortForce * params.dt;
+          }
+        }
+
+        if (params.landImpulse > 0.01) {
+          let wx = f32(c.x) + 0.5 - halfN - params.cylX;
+          let wz = f32(c.z) + 0.5 - halfN - params.cylZ;
+          let wy = f32(c.y) + 0.5;
+          let rXZ = length(vec2<f32>(wx, wz));
+          if (rXZ > 0.2 && rXZ < 16.0 && wy < 10.0) {
+            let falloff = (1.0 - rXZ / 16.0) * (1.0 - wy / 10.0);
+            let dirXZ = normalize(vec2<f32>(wx, wz));
+            vel.x += dirXZ.x * params.landImpulse * falloff * 1.4;
+            vel.z += dirXZ.y * params.landImpulse * falloff * 1.4;
+            vel.y += params.landImpulse * falloff * 0.35;
+          }
+        }
+
+        if (params.suction > 0.5) {
+          let dir = normalize(vec3<f32>(params.facingX, 0.0, params.facingZ));
+          let intake = vec3<f32>(params.cylX + halfN, params.cylY + params.cylHeight * 0.5, params.cylZ + halfN) + dir * (params.cylRadius * 0.8);
+          let relS = (vec3<f32>(c) + 0.5) - intake;
+          let proj = dot(relS, dir);
+          if (proj > 0.1 && proj < 30.0) {
+            let perpDist = length(relS - dir * proj);
+            let coneRadius = mix(2.8, 7.5, proj / 30.0);
+            if (perpDist < coneRadius) {
+              let radialFactor = 1.0 - (perpDist / coneRadius);
+              let distFactor = 1.0 - (proj / 30.0) * 0.7;
+              let pullStrength = radialFactor * distFactor * 9.5 * params.dt;
+              vel += normalize(-relS) * pullStrength;
+            }
+          }
+          let distAll = length(relS);
+          if (distAll > 0.5 && distAll < 16.0) {
+            vel += normalize(-relS) * (1.0 - distAll / 16.0) * 2.2 * params.dt;
+          }
+        }
+
+        vel = clampVel(vel, 1.5);
+        if (params.heightLimit > 0.0 && f32(c.y) >= params.heightLimit) {
+          vel.y = min(vel.y, 0.0);
+        }
+        textureStore(texOut, c, vec4<f32>(vel, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn emitSmoke(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        if (isInsideCylinder(c) || (params.heightLimit > 0.0 && f32(c.y) >= params.heightLimit)) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+
+        var den = sanitizeVec2(textureLoad(texInA, c, 0).xy);
+        let mode = i32(params.simMode + 0.5);
+        let eMode = i32(params.emitterMode + 0.5);
+
+        if (eMode == 0) {
+          if (mode == 0 || mode == 2) {
+            let offsetX = select(0.0, -9.0, mode == 2);
+            let centerS = vec3<f32>(params.gridSize * 0.5 + offsetX, 3.5, params.gridSize * 0.5);
+            let dS = length(vec3<f32>(c) - centerS);
+            if (dS < params.emitterRadius && c.y >= 1) {
+              let falloff = 1.0 - (dS / params.emitterRadius);
+              den.x = min(1.5, den.x + falloff * 0.35);
+            }
+          }
+
+          if (mode == 1 || mode == 2) {
+            let offsetX = select(0.0, 9.0, mode == 2);
+            let centerF = vec3<f32>(params.gridSize * 0.5 + offsetX, 9.0, params.gridSize * 0.5);
+            let dF = length(vec3<f32>(c) - centerF);
+            let fogRad = params.emitterRadius * 1.15;
+            if (dF < fogRad && c.y >= 1) {
+              let falloff = 1.0 - (dF / fogRad);
+              den.y = min(1.6, den.y + falloff * 0.38);
+            }
+          }
+        } else {
+          if (c.y >= 1 && c.y <= 3) {
+            let halfN = params.gridSize * 0.5;
+            let wx = abs(f32(c.x) + 0.5 - halfN);
+            let wz = abs(f32(c.z) + 0.5 - halfN);
+            let edgeMask = 1.0 - smoothstep(22.0, 30.0, max(wx, wz));
+            if (edgeMask > 0.01) {
+              let yFade = 1.0 - f32(c.y - 1) / 3.0;
+              let nPos = vec3<f32>((f32(c.x) + params.worldX) * 0.11, params.time * 0.35, (f32(c.z) + params.worldZ) * 0.11);
+              let nVal = fbmFloor(nPos);
+              let patchy = smoothstep(0.42, 0.78, nVal) * edgeMask * yFade;
+
+              if (mode == 0 || mode == 2) {
+                den.x = min(1.3, den.x + patchy * 0.24);
+              }
+              if (mode == 1 || mode == 2) {
+                let nPosF = vec3<f32>((f32(c.x) + params.worldX) * 0.11 + 19.7, params.time * 0.25, (f32(c.z) + params.worldZ) * 0.11 + 31.3);
+                let nValF = fbmFloor(nPosF);
+                let patchyF = smoothstep(0.40, 0.76, nValF) * edgeMask * yFade;
+                den.y = min(1.4, den.y + patchyF * 0.26);
+              }
+            }
+          }
+        }
+
+        textureStore(texOut, c, vec4<f32>(den, 0.0, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn divergence(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        let uL = select(0.0, textureLoad(texInA, c - vec3<i32>(1, 0, 0), 0).x, c.x > 0);
+        let uR = select(0.0, textureLoad(texInA, c + vec3<i32>(1, 0, 0), 0).x, c.x < N - 1);
+        let vB = select(0.0, textureLoad(texInA, c - vec3<i32>(0, 1, 0), 0).y, c.y > 0);
+        let vT = select(0.0, textureLoad(texInA, c + vec3<i32>(0, 1, 0), 0).y, c.y < N - 1);
+        let wBack = select(0.0, textureLoad(texInA, c - vec3<i32>(0, 0, 1), 0).z, c.z > 0);
+        let wFront = select(0.0, textureLoad(texInA, c + vec3<i32>(0, 0, 1), 0).z, c.z < N - 1);
+
+        let div = 0.5 * ((uR - uL) + (vT - vB) + (wFront - wBack));
+        textureStore(texOut, c, vec4<f32>(div, 0.0, 0.0, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn jacobi(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        let pC = textureLoad(texInA, c, 0).x;
+        let div = textureLoad(texInB, c, 0).x;
+
+        let pL = select(0.0, textureLoad(texInA, c - vec3<i32>(1, 0, 0), 0).x, c.x > 0);
+        let pR = select(0.0, textureLoad(texInA, c + vec3<i32>(1, 0, 0), 0).x, c.x < N - 1);
+        let pB = select(pC, textureLoad(texInA, c - vec3<i32>(0, 1, 0), 0).x, c.y > 0);
+        let pT = select(0.0, textureLoad(texInA, c + vec3<i32>(0, 1, 0), 0).x, c.y < N - 1);
+        let pBack = select(0.0, textureLoad(texInA, c - vec3<i32>(0, 0, 1), 0).x, c.z > 0);
+        let pFront = select(0.0, textureLoad(texInA, c + vec3<i32>(0, 0, 1), 0).x, c.z < N - 1);
+
+        let pNew = (pL + pR + pB + pT + pBack + pFront - div) / 6.0;
+        textureStore(texOut, c, vec4<f32>(pNew, 0.0, 0.0, 0.0));
+      }
+
+      @compute @workgroup_size(4, 4, 4)
+      fn gradientSubtract(@builtin(global_invocation_id) id: vec3<u32>) {
+        let N = i32(params.gridSize);
+        let c = vec3<i32>(id);
+        if (!inBounds(c, N)) { return; }
+
+        if (c.y == 0) {
+          textureStore(texOut, c, vec4<f32>(0.0));
+          return;
+        }
+        if (isInsideCylinder(c)) {
+          textureStore(texOut, c, vec4<f32>(params.cylVx, 0.0, params.cylVz, 0.0));
+          return;
+        }
+
+        let pC = textureLoad(texInB, c, 0).x;
+        let pL = select(0.0, textureLoad(texInB, c - vec3<i32>(1, 0, 0), 0).x, c.x > 0);
+        let pR = select(0.0, textureLoad(texInB, c + vec3<i32>(1, 0, 0), 0).x, c.x < N - 1);
+        let pB = select(pC, textureLoad(texInB, c - vec3<i32>(0, 1, 0), 0).x, c.y > 0);
+        let pT = select(0.0, textureLoad(texInB, c + vec3<i32>(0, 1, 0), 0).x, c.y < N - 1);
+        let pBack = select(0.0, textureLoad(texInB, c - vec3<i32>(0, 0, 1), 0).x, c.z > 0);
+        let pFront = select(0.0, textureLoad(texInB, c + vec3<i32>(0, 0, 1), 0).x, c.z < N - 1);
+
+        var vel = textureLoad(texInA, c, 0).xyz;
+        vel -= 0.5 * vec3<f32>(pR - pL, pT - pB, pFront - pBack);
+        vel = clampVel(vel, 1.5);
+        if (params.heightLimit > 0.0 && f32(c.y) >= params.heightLimit) {
+          vel.y = min(vel.y, 0.0);
+        }
+
+        textureStore(texOut, c, vec4<f32>(vel, 0.0));
+      }
+    `;
+
+    const renderWGSL = /* wgsl */`
+      struct CameraUniforms {
+        viewProj: mat4x4<f32>,
+        invViewProj: mat4x4<f32>,
+        cameraPos: vec3<f32>,
+        cylY: f32,
+        cylPos: vec2<f32>,
+        cylRadius: f32,
+        cylHeight: f32,
+        gridOffset: vec2<f32>,
+        pad0: vec2<f32>,
+      };
+
+      @group(0) @binding(0) var<uniform> cam: CameraUniforms;
+      @group(0) @binding(1) var linearSampler: sampler;
+      @group(0) @binding(2) var densityTex: texture_3d<f32>;
+
+      struct LineOut {
+        @builtin(position) pos: vec4<f32>,
+        @location(0) color: vec3<f32>,
+      };
+
+      @vertex
+      fn vsLine(@location(0) pos: vec3<f32>, @location(1) color: vec3<f32>) -> LineOut {
+        var out: LineOut;
+        var p = pos;
+        if (pos.y < 0.05) {
+          p.x -= cam.gridOffset.x;
+          p.z -= cam.gridOffset.y;
+        }
+        out.pos = cam.viewProj * vec4<f32>(p, 1.0);
+        out.color = color;
+        return out;
+      }
+
+      @fragment
+      fn fsLine(@location(0) color: vec3<f32>) -> @location(0) vec4<f32> {
+        return vec4<f32>(color, 1.0);
+      }
+
+      struct RayOut {
+        @builtin(position) pos: vec4<f32>,
+        @location(0) uv: vec2<f32>,
+      };
+
+      @vertex
+      fn vsRay(@builtin(vertex_index) idx: u32) -> RayOut {
+        var pos = array<vec2<f32>, 3>(
+          vec2<f32>(-1.0, -1.0),
+          vec2<f32>( 3.0, -1.0),
+          vec2<f32>(-1.0,  3.0)
+        );
+        var out: RayOut;
+        out.pos = vec4<f32>(pos[idx], 0.0, 1.0);
+        out.uv = pos[idx];
+        return out;
+      }
+
+      fn intersectBox(ro: vec3<f32>, rd: vec3<f32>, boxMin: vec3<f32>, boxMax: vec3<f32>) -> vec2<f32> {
+        let invRd = 1.0 / rd;
+        let t0 = (boxMin - ro) * invRd;
+        let t1 = (boxMax - ro) * invRd;
+        let tmin = min(t0, t1);
+        let tmax = max(t0, t1);
+        let tNear = max(max(tmin.x, tmin.y), tmin.z);
+        let tFar = min(min(tmax.x, tmax.y), tmax.z);
+        return vec2<f32>(tNear, tFar);
+      }
+
+      struct CylHit {
+        hit: bool,
+        t: f32,
+        normal: vec3<f32>,
+      };
+
+      fn intersectCylinder(ro: vec3<f32>, rd: vec3<f32>) -> CylHit {
+        var res: CylHit;
+        res.hit = false;
+        res.t = 1e9;
+        res.normal = vec3<f32>(0.0, 1.0, 0.0);
+
+        let yMin = cam.cylY;
+        let yMax = cam.cylY + cam.cylHeight;
+
+        let oc = ro.xz - cam.cylPos;
+        let a = dot(rd.xz, rd.xz);
+        let b = 2.0 * dot(oc, rd.xz);
+        let c = dot(oc, oc) - cam.cylRadius * cam.cylRadius;
+        let disc = b * b - 4.0 * a * c;
+
+        if (disc >= 0.0 && a > 1e-6) {
+          let sqrtD = sqrt(disc);
+          let t0 = (-b - sqrtD) / (2.0 * a);
+          let t1 = (-b + sqrtD) / (2.0 * a);
+
+          if (t0 > 0.0) {
+            let y0 = ro.y + rd.y * t0;
+            if (y0 >= yMin && y0 <= yMax) {
+              res.hit = true;
+              res.t = t0;
+              let p = ro + rd * t0;
+              res.normal = normalize(vec3<f32>(p.x - cam.cylPos.x, 0.0, p.z - cam.cylPos.y));
+            }
+          } else if (t1 > 0.0) {
+            let y1 = ro.y + rd.y * t1;
+            if (y1 >= yMin && y1 <= yMax) {
+              res.hit = true;
+              res.t = t1;
+              let p = ro + rd * t1;
+              res.normal = normalize(vec3<f32>(p.x - cam.cylPos.x, 0.0, p.z - cam.cylPos.y));
+            }
+          }
+        }
+
+        if (abs(rd.y) > 1e-6) {
+          let tTop = (yMax - ro.y) / rd.y;
+          if (tTop > 0.0 && tTop < res.t) {
+            let pTop = ro.xz + rd.xz * tTop - cam.cylPos;
+            if (dot(pTop, pTop) <= cam.cylRadius * cam.cylRadius) {
+              res.hit = true;
+              res.t = tTop;
+              res.normal = vec3<f32>(0.0, 1.0, 0.0);
+            }
+          }
+          let tBot = (yMin - ro.y) / rd.y;
+          if (tBot > 0.0 && tBot < res.t) {
+            let pBot = ro.xz + rd.xz * tBot - cam.cylPos;
+            if (dot(pBot, pBot) <= cam.cylRadius * cam.cylRadius) {
+              res.hit = true;
+              res.t = tBot;
+              res.normal = vec3<f32>(0.0, -1.0, 0.0);
+            }
+          }
+        }
+
+        return res;
+      }
+
+      @fragment
+      fn fsRay(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+        let farWorld = cam.invViewProj * vec4<f32>(uv, 1.0, 1.0);
+        let rd = normalize(farWorld.xyz / farWorld.w - cam.cameraPos);
+        let ro = cam.cameraPos;
+
+        let boxMin = vec3<f32>(-32.0, 0.0, -32.0);
+        let boxMax = vec3<f32>( 32.0, 64.0,  32.0);
+        let hit = intersectBox(ro, rd, boxMin, boxMax);
+        let cylHit = intersectCylinder(ro, rd);
+
+        if ((hit.x > hit.y || hit.y < 0.0) && !cylHit.hit) {
+          discard;
+        }
+
+        var tStart = max(hit.x, 0.0);
+        var tEnd = hit.y;
+        if (cylHit.hit) {
+          tEnd = min(tEnd, cylHit.t);
+        }
+
+        var transmittance = 1.0;
+        var accumColor = vec3<f32>(0.0);
+        let lightDir = normalize(vec3<f32>(0.6, 1.0, 0.4));
+
+        if (tEnd > tStart) {
+          let steps = 72;
+          let stepSize = (tEnd - tStart) / f32(steps);
+          var t = tStart + stepSize * 0.5;
+
+          for (var i = 0; i < steps; i++) {
+            let p = ro + rd * t;
+            let texCoord = vec3<f32>(p.x + 32.0, p.y, p.z + 32.0) / 64.0;
+            let den = textureSampleLevel(densityTex, linearSampler, texCoord, 0.0).xy;
+            let totalDen = den.x + den.y;
+
+            if (totalDen > 0.002) {
+              let sampleCoordL = texCoord + lightDir * 0.04;
+              let denL = textureSampleLevel(densityTex, linearSampler, clamp(sampleCoordL, vec3<f32>(0.0), vec3<f32>(1.0)), 0.0).xy;
+              let shadow = exp(-(denL.x + denL.y) * 3.5);
+
+              let smokeCol = mix(vec3<f32>(0.22, 0.28, 0.36), vec3<f32>(0.90, 0.94, 1.0), shadow);
+              let fogCol   = mix(vec3<f32>(0.18, 0.28, 0.42), vec3<f32>(0.68, 0.84, 0.98), shadow);
+              let fluidColor = mix(smokeCol, fogCol, den.y / max(totalDen, 1e-5));
+
+              let alpha = 1.0 - exp(-totalDen * (stepSize / 64.0) * 12.0);
+              accumColor += transmittance * fluidColor * alpha;
+              transmittance *= (1.0 - alpha);
+
+              if (transmittance < 0.01) {
+                break;
+              }
+            }
+            t += stepSize;
+          }
+        }
+
+        if (cylHit.hit) {
+          let diff = max(dot(cylHit.normal, lightDir), 0.0);
+          let rim = pow(1.0 - max(dot(cylHit.normal, -rd), 0.0), 3.0) * 0.25;
+          let cylColor = vec3<f32>(0.92, 0.45, 0.20) * (0.30 + 0.70 * diff) + vec3<f32>(0.35, 0.65, 1.0) * rim;
+          accumColor += transmittance * cylColor;
+          transmittance = 0.0;
+        }
+
+        let finalAlpha = 1.0 - transmittance;
+        if (finalAlpha < 0.005) {
+          discard;
+        }
+        return vec4<f32>(accumColor, finalAlpha);
+      }
+    `;
+
+    // =========================================================================
+    // 3. Main Application
+    // =========================================================================
+    async function init() {
+      document.addEventListener('contextmenu', (e) => e.preventDefault());
+      document.addEventListener('selectstart', (e) => e.preventDefault());
+
+      const canvas = document.getElementById('gpuCanvas');
+      const errorBox = document.getElementById('errorBox');
+      const errorMsg = document.getElementById('errorMsg');
+
+      if (!navigator.gpu) {
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      let adapter, device;
+      try {
+        adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+        if (!adapter) throw new Error('No WebGPU adapter found.');
+        device = await adapter.requestDevice();
+        device.addEventListener('uncapturederror', (ev) => {
+          errorMsg.textContent = 'WebGPU エラー: ' + (ev.error?.message || 'Unknown error');
+          errorBox.classList.remove('hidden');
+        });
+      } catch (e) {
+        errorMsg.textContent = 'WebGPUの初期化に失敗しました: ' + e.message;
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      const context = canvas.getContext('webgpu');
+      const format = navigator.gpu.getPreferredCanvasFormat();
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        context.configure({ device, format, alphaMode: 'premultiplied' });
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      device.pushErrorScope('validation');
+
+      const create3DTex = () => device.createTexture({
+        size: [GRID_SIZE, GRID_SIZE, GRID_SIZE],
+        dimension: '3d',
+        format: 'rgba16float',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST
+      });
+
+      let velA = create3DTex(), velB = create3DTex();
+      let denA = create3DTex(), denB = create3DTex(), denHat = create3DTex();
+      let vortTex = create3DTex();
+      let divTex = create3DTex();
+      let presA = create3DTex(), presB = create3DTex();
+
+      const linearSampler = device.createSampler({
+        magFilter: 'linear',
+        minFilter: 'linear',
+        addressModeU: 'clamp-to-edge',
+        addressModeV: 'clamp-to-edge',
+        addressModeW: 'clamp-to-edge',
+      });
+
+      const simParamBuffer = device.createBuffer({
+        size: 112,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+      });
+      const camBuffer = device.createBuffer({
+        size: 176,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+      });
+
+      const computeModule = device.createShaderModule({ code: computeWGSL });
+      const computeBindGroupLayout = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, sampler: { type: 'filtering' } },
+          { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
+          { binding: 3, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
+          { binding: 4, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: '3d' } },
+          { binding: 5, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
+        ]
+      });
+      const computePipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [computeBindGroupLayout] });
+
+      const makeComputePipeline = (entryPoint) => device.createComputePipeline({
+        layout: computePipelineLayout,
+        compute: { module: computeModule, entryPoint }
+      });
+
+      const pAdvectVel = makeComputePipeline('advectVelocity');
+      const pAdvectDenFwd = makeComputePipeline('advectDensityForward');
+      const pMacCormackDen = makeComputePipeline('maccormackDensity');
+      const pComputeVort = makeComputePipeline('computeVorticity');
+      const pAddForces = makeComputePipeline('addForces');
+      const pEmitSmoke = makeComputePipeline('emitSmoke');
+      const pDivergence = makeComputePipeline('divergence');
+      const pJacobi = makeComputePipeline('jacobi');
+      const pGradSub = makeComputePipeline('gradientSubtract');
+
+      const makeComputeBG = (inA, inB, inC, out) => device.createBindGroup({
+        layout: computeBindGroupLayout,
+        entries: [
+          { binding: 0, resource: { buffer: simParamBuffer } },
+          { binding: 1, resource: linearSampler },
+          { binding: 2, resource: inA.createView() },
+          { binding: 3, resource: inB.createView() },
+          { binding: 4, resource: inC.createView() },
+          { binding: 5, resource: out.createView() },
+        ]
+      });
+
+      const renderModule = device.createShaderModule({ code: renderWGSL });
+      const renderBGL = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+          { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } },
+        ]
+      });
+      const renderPL = device.createPipelineLayout({ bindGroupLayouts: [renderBGL] });
+
+      const linePipeline = device.createRenderPipeline({
+        layout: renderPL,
+        vertex: {
+          module: renderModule,
+          entryPoint: 'vsLine',
+          buffers: [{
+            arrayStride: 24,
+            attributes: [
+              { shaderLocation: 0, offset: 0, format: 'float32x3' },
+              { shaderLocation: 1, offset: 12, format: 'float32x3' },
+            ]
+          }]
+        },
+        fragment: {
+          module: renderModule,
+          entryPoint: 'fsLine',
+          targets: [{ format }]
+        },
+        primitive: { topology: 'line-list' }
+      });
+
+      const rayPipeline = device.createRenderPipeline({
+        layout: renderPL,
+        vertex: { module: renderModule, entryPoint: 'vsRay' },
+        fragment: {
+          module: renderModule,
+          entryPoint: 'fsRay',
+          targets: [{
+            format,
+            blend: {
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            }
+          }]
+        },
+        primitive: { topology: 'triangle-list' }
+      });
+
+      const lineVerts = [];
+      const pushLine = (p1, p2, c) => {
+        lineVerts.push(...p1, ...c, ...p2, ...c);
+      };
+
+      const gridSteps = 16;
+      const gridColor = [0.22, 0.27, 0.35];
+      for (let i = 0; i <= gridSteps; i++) {
+        const t = -32.0 + (i / gridSteps) * 64.0;
+        pushLine([t, 0, -32.0], [t, 0, 32.0], gridColor);
+        pushLine([-32.0, 0, t], [32.0, 0, t], gridColor);
+      }
+
+      const origin = [-32.0, 0.1, -32.0];
+      pushLine(origin, [40.0, 0.1, -32.0], [0.95, 0.25, 0.25]);
+      pushLine(origin, [-32.0, 68.0, -32.0], [0.25, 0.90, 0.45]);
+      pushLine(origin, [-32.0, 0.1, 40.0], [0.25, 0.55, 0.95]);
+
+      const lineData = new Float32Array(lineVerts);
+      const lineBuffer = device.createBuffer({
+        size: lineData.byteLength,
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
+      });
+      device.queue.writeBuffer(lineBuffer, 0, lineData);
+      const lineVertexCount = lineVerts.length / 6;
+
+      const validationError = await device.popErrorScope();
+      if (validationError) {
+        errorMsg.textContent = 'WebGPU パイプライン構築エラー: ' + validationError.message;
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      // Orbit Camera, Pan Offset, Cylinder State & Move Mode State
+      let yaw = 0.65;
+      let pitch = 0.35;
+      let distance = 115.0;
+      let panOffset = [0.0, 0.0, 0.0];
+
+      const CYL_RADIUS = 1.5;
+      const CYL_HEIGHT = 6.0;
+      let cylX = 0.0;
+      let cylZ = 0.0;
+      let cylY = 0.0;
+      let cylVy = 0.0;
+      let prevCylX = 0.0;
+      let prevCylZ = 0.0;
+      let cylVx = 0.0;
+      let cylVz = 0.0;
+
+      let facingDirX = 0.0;
+      let facingDirZ = -1.0;
+
+      let moveMode = false;
+      let worldX = 0.0;
+      let worldZ = 0.0;
+      let landImpulse = 0.0;
+      let isTouchSucking = false;
+
+      // Keyboard State
+      const keysDown = new Set();
+      window.addEventListener('keydown', (e) => {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        keysDown.add(e.code);
+        if (e.code === 'Space' && cylY <= 0.05) {
+          cylVy = 30.0;
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        keysDown.delete(e.code);
+      });
+      window.addEventListener('blur', () => {
+        keysDown.clear();
+      });
+
+      // Gamepad State
+      const gamepadBadge = document.getElementById('gamepadBadge');
+      let prevPadJump = false;
+      window.addEventListener('gamepadconnected', () => gamepadBadge.classList.remove('hidden'));
+      window.addEventListener('gamepaddisconnected', () => {
+        const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+        if (pads.length === 0) gamepadBadge.classList.add('hidden');
+      });
+
+      let dragMode = null;
+      let lastX = 0, lastY = 0;
+      let currentInvViewProj = Mat4.invert(Mat4.perspective(Math.PI / 4, 1, 0.5, 500));
+      let currentEye = [0, 30, 100];
+
+      function getRayFromPointer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
+
+        const m = currentInvViewProj;
+        const x = m[0] * ndcX + m[4] * ndcY + m[8] * 1 + m[12];
+        const y = m[1] * ndcX + m[5] * ndcY + m[9] * 1 + m[13];
+        const z = m[2] * ndcX + m[6] * ndcY + m[10] * 1 + m[14];
+        const w = m[3] * ndcX + m[7] * ndcY + m[11] * 1 + m[15];
+
+        const farX = x / w - currentEye[0];
+        const farY = y / w - currentEye[1];
+        const farZ = z / w - currentEye[2];
+        const len = Math.hypot(farX, farY, farZ);
+        return {
+          ro: currentEye,
+          rd: [farX / len, farY / len, farZ / len]
+        };
+      }
+
+      function hitTestCylinder(ro, rd) {
+        if (moveMode) return false;
+        const r = CYL_RADIUS * 1.4;
+        const ocX = ro[0] - cylX;
+        const ocZ = ro[2] - cylZ;
+        const a = rd[0] * rd[0] + rd[2] * rd[2];
+        const b = 2 * (ocX * rd[0] + ocZ * rd[2]);
+        const c = ocX * ocX + ocZ * ocZ - r * r;
+        const disc = b * b - 4 * a * c;
+        if (disc >= 0 && a > 1e-6) {
+          const t = (-b - Math.sqrt(disc)) / (2 * a);
+          if (t > 0) {
+            const y = ro[1] + rd[1] * t;
+            if (y >= cylY - 0.5 && y <= cylY + CYL_HEIGHT + 0.5) return true;
+          }
+        }
+        return false;
+      }
+
+      function intersectFloor(ro, rd) {
+        if (Math.abs(rd[1]) < 1e-5) return null;
+        const t = -ro[1] / rd[1];
+        if (t < 0) return null;
+        return [ro[0] + rd[0] * t, ro[2] + rd[2] * t];
+      }
+
+      const activePointers = new Map();
+      let initialPinchDist = null;
+      let initialCameraDist = distance;
+      let lastMidX = 0;
+      let lastMidY = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        canvas.setPointerCapture(e.pointerId);
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          initialPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          initialCameraDist = distance;
+          lastMidX = (pts[0].x + pts[1].x) * 0.5;
+          lastMidY = (pts[0].y + pts[1].y) * 0.5;
+          dragMode = null;
+          return;
+        }
+
+        if (activePointers.size === 1) {
+          lastX = e.clientX;
+          lastY = e.clientY;
+          const { ro, rd } = getRayFromPointer(e.clientX, e.clientY);
+          dragMode = hitTestCylinder(ro, rd) ? 'cylinder' : 'camera';
+          canvas.style.cursor = dragMode === 'cylinder' ? 'grabbing' : 'move';
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (activePointers.size === 2 && initialPinchDist) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          distance = Math.max(30.0, Math.min(260.0, initialCameraDist * (initialPinchDist / dist)));
+
+          const midX = (pts[0].x + pts[1].x) * 0.5;
+          const midY = (pts[0].y + pts[1].y) * 0.5;
+          const dx = midX - lastMidX;
+          const dy = midY - lastMidY;
+          lastMidX = midX;
+          lastMidY = midY;
+
+          const panScale = distance * 0.0014;
+          const rightX = Math.cos(yaw);
+          const rightZ = -Math.sin(yaw);
+          const upX = -Math.sin(pitch) * Math.sin(yaw);
+          const upY = Math.cos(pitch);
+          const upZ = -Math.sin(pitch) * Math.cos(yaw);
+
+          panOffset[0] += (-dx * rightX + dy * upX) * panScale;
+          panOffset[1] += (dy * upY) * panScale;
+          panOffset[2] += (-dx * rightZ + dy * upZ) * panScale;
+          return;
+        }
+
+        if (!dragMode) {
+          const { ro, rd } = getRayFromPointer(e.clientX, e.clientY);
+          canvas.style.cursor = hitTestCylinder(ro, rd) ? 'grab' : 'default';
+          return;
+        }
+
+        if (dragMode === 'cylinder') {
+          const { ro, rd } = getRayFromPointer(e.clientX, e.clientY);
+          const hitXZ = intersectFloor(ro, rd);
+          if (hitXZ) {
+            cylX = Math.max(-30.0, Math.min(30.0, hitXZ[0]));
+            cylZ = Math.max(-30.0, Math.min(30.0, hitXZ[1]));
+          }
+        } else if (dragMode === 'camera') {
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          yaw -= dx * 0.007;
+          pitch = Math.max(-1.4, Math.min(1.4, pitch + dy * 0.007));
+        }
+      });
+
+      function onPointerUp(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) initialPinchDist = null;
+        if (activePointers.size === 0) {
+          dragMode = null;
+          canvas.style.cursor = 'default';
+        }
+      }
+      canvas.addEventListener('pointerup', onPointerUp);
+      canvas.addEventListener('pointercancel', onPointerUp);
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        distance = Math.max(30.0, Math.min(260.0, distance + e.deltaY * 0.08));
+      }, { passive: false });
+
+      // Virtual Controller: Dynamic Recentering Stick (70% threshold) + Visual Interpolation
+      const stickBase = document.getElementById('stickBase');
+      const stickKnob = document.getElementById('stickKnob');
+      let stickPointerId = null;
+      let stickX = 0.0;
+      let stickY = 0.0;
+
+      let defaultStickCenterX = 0;
+      let defaultStickCenterY = 0;
+      let stickMaxR = 46;
+
+      let logicalBaseX = 0;
+      let logicalBaseY = 0;
+
+      let visBaseX = 0, visBaseY = 0;
+      let targetVisBaseX = 0, targetVisBaseY = 0;
+      let visKnobX = 0, visKnobY = 0;
+      let targetVisKnobX = 0, targetVisKnobY = 0;
+
+      stickBase.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      stickBase.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        stickPointerId = e.pointerId;
+        stickBase.setPointerCapture(e.pointerId);
+
+        const rect = stickBase.getBoundingClientRect();
+        defaultStickCenterX = rect.left + rect.width * 0.5 - visBaseX;
+        defaultStickCenterY = rect.top + rect.height * 0.5 - visBaseY;
+        stickMaxR = rect.width * 0.36;
+
+        const dx = e.clientX - defaultStickCenterX;
+        const dy = e.clientY - defaultStickCenterY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= stickMaxR * 0.70) {
+          logicalBaseX = dx;
+          logicalBaseY = dy;
+          stickX = 0.0;
+          stickY = 0.0;
+          targetVisBaseX = dx;
+          targetVisBaseY = dy;
+          targetVisKnobX = 0;
+          targetVisKnobY = 0;
+        } else {
+          logicalBaseX = 0;
+          logicalBaseY = 0;
+          const clampedX = (dx / dist) * stickMaxR;
+          const clampedY = (dy / dist) * stickMaxR;
+          stickX = clampedX / stickMaxR;
+          stickY = clampedY / stickMaxR;
+          targetVisBaseX = 0;
+          targetVisBaseY = 0;
+          targetVisKnobX = clampedX;
+          targetVisKnobY = clampedY;
+        }
+      });
+
+      stickBase.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== stickPointerId) return;
+        e.stopPropagation();
+
+        let dx = e.clientX - (defaultStickCenterX + logicalBaseX);
+        let dy = e.clientY - (defaultStickCenterY + logicalBaseY);
+        const len = Math.hypot(dx, dy);
+        if (len > stickMaxR) {
+          dx = (dx / len) * stickMaxR;
+          dy = (dy / len) * stickMaxR;
+        }
+        stickX = dx / stickMaxR;
+        stickY = dy / stickMaxR;
+        targetVisKnobX = dx;
+        targetVisKnobY = dy;
+      });
+
+      function resetStick(e) {
+        if (e.pointerId !== stickPointerId) return;
+        stickPointerId = null;
+        logicalBaseX = 0;
+        logicalBaseY = 0;
+        stickX = 0.0;
+        stickY = 0.0;
+        targetVisBaseX = 0;
+        targetVisBaseY = 0;
+        targetVisKnobX = 0;
+        targetVisKnobY = 0;
+      }
+      stickBase.addEventListener('pointerup', resetStick);
+      stickBase.addEventListener('pointercancel', resetStick);
+
+      const btnJump = document.getElementById('btnJump');
+      btnJump.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      btnJump.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (cylY <= 0.05) {
+          cylVy = 30.0;
+        }
+      });
+
+      const btnSuction = document.getElementById('btnSuction');
+      btnSuction.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      btnSuction.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isTouchSucking = true;
+      });
+      function stopTouchSuction() {
+        isTouchSucking = false;
+      }
+      btnSuction.addEventListener('pointerup', stopTouchSuction);
+      btnSuction.addEventListener('pointercancel', stopTouchSuction);
+      btnSuction.addEventListener('pointerleave', stopTouchSuction);
+
+      // UI Collapse & Move Mode Toggle
+      const btnToggleUI = document.getElementById('btnToggleUI');
+      const uiBody = document.getElementById('uiBody');
+      const btnMoveMode = document.getElementById('btnMoveMode');
+      const virtualController = document.getElementById('virtualController');
+      let uiCollapsed = false;
+
+      function setUICollapsed(collapsed) {
+        uiCollapsed = collapsed;
+        uiBody.classList.toggle('hidden', uiCollapsed);
+        btnToggleUI.textContent = uiCollapsed ? '表示' : '隠す';
+        btnToggleUI.setAttribute('aria-expanded', String(!uiCollapsed));
+      }
+
+      btnToggleUI.onclick = () => setUICollapsed(!uiCollapsed);
+
+      btnMoveMode.onclick = () => {
+        moveMode = !moveMode;
+        virtualController.classList.toggle('hidden', !moveMode);
+        panOffset = [0.0, 0.0, 0.0];
+        if (moveMode) {
+          setUICollapsed(true);
+          cylX = 0.0;
+          cylZ = 0.0;
+          prevCylX = 0.0;
+          prevCylZ = 0.0;
+          distance = 62.0;
+          pitch = 0.28;
+          btnMoveMode.className = 'rounded-lg bg-emerald-500 hover:bg-emerald-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 border border-emerald-300 transition cursor-pointer';
+          btnMoveMode.textContent = '移動中';
+        } else {
+          btnMoveMode.className = 'rounded-lg bg-indigo-600/90 hover:bg-indigo-500 active:bg-indigo-400 px-2.5 py-1 text-[11px] font-semibold text-white border border-indigo-400/40 transition cursor-pointer';
+          btnMoveMode.textContent = '移動モード';
+          isTouchSucking = false;
+        }
+      };
+
+      // UI Controls & Mode Selectors
+      let isPlaying = true;
+      let simMode = 0;
+      let emitterMode = 0;
+      let buoyancy = 2.2;
+      let turbulence = 1.0;
+      let dissipation = 0.985;
+      let emitterRadius = 4.5;
+      let heightCapEnabled = false;
+      let maxHeight = 24;
+
+      const modeBtns = [
+        document.getElementById('modeSmoke'),
+        document.getElementById('modeFog'),
+        document.getElementById('modeBoth')
+      ];
+      function setMode(m) {
+        simMode = m;
+        modeBtns.forEach((btn, idx) => {
+          btn.className = idx === m
+            ? 'rounded-lg py-1.5 px-1 text-[11px] font-medium transition bg-sky-500 text-slate-950'
+            : 'rounded-lg py-1.5 px-1 text-[11px] font-medium transition text-slate-300 hover:text-white';
+        });
+      }
+      modeBtns[0].onclick = () => setMode(0);
+      modeBtns[1].onclick = () => setMode(1);
+      modeBtns[2].onclick = () => setMode(2);
+
+      const emitBtns = [
+        document.getElementById('emitCenter'),
+        document.getElementById('emitFloorNoise')
+      ];
+      function setEmitterMode(m) {
+        emitterMode = m;
+        emitBtns.forEach((btn, idx) => {
+          btn.className = idx === m
+            ? 'rounded-lg py-1.5 px-2 text-[11px] font-medium transition bg-sky-500 text-slate-950'
+            : 'rounded-lg py-1.5 px-2 text-[11px] font-medium transition text-slate-300 hover:text-white';
+        });
+      }
+      emitBtns[0].onclick = () => setEmitterMode(0);
+      emitBtns[1].onclick = () => setEmitterMode(1);
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      btnPlayPause.onclick = () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? 'Pause' : 'Play';
+        btnPlayPause.className = isPlaying
+          ? 'rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-2 text-xs transition shadow-sm'
+          : 'rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 text-xs transition shadow-sm';
+      };
+
+      const clearTex = (tex) => {
+        const zeros = new Uint16Array(GRID_SIZE * GRID_SIZE * GRID_SIZE * 4);
+        device.queue.writeTexture(
+          { texture: tex },
+          zeros,
+          { bytesPerRow: GRID_SIZE * 8, rowsPerImage: GRID_SIZE },
+          [GRID_SIZE, GRID_SIZE, GRID_SIZE]
+        );
+      };
+
+      document.getElementById('btnReset').onclick = () => {
+        [velA, velB, denA, denB, denHat, vortTex, divTex, presA, presB].forEach(clearTex);
+        cylX = 0.0;
+        cylZ = 0.0;
+        cylY = 0.0;
+        cylVy = 0.0;
+        prevCylX = 0.0;
+        prevCylZ = 0.0;
+        worldX = 0.0;
+        worldZ = 0.0;
+        landImpulse = 0.0;
+        panOffset = [0.0, 0.0, 0.0];
+        facingDirX = 0.0;
+        facingDirZ = -1.0;
+      };
+
+      const bindSlider = (id, valId, cb) => {
+        const el = document.getElementById(id);
+        const valEl = document.getElementById(valId);
+        el.oninput = () => {
+          valEl.textContent = el.value;
+          cb(parseFloat(el.value));
+        };
+      };
+      bindSlider('sliderBuoyancy', 'valBuoyancy', v => buoyancy = v);
+      bindSlider('sliderTurbulence', 'valTurbulence', v => turbulence = v);
+      bindSlider('sliderDissipation', 'valDissipation', v => dissipation = v);
+      bindSlider('sliderRadius', 'valRadius', v => emitterRadius = v);
+      bindSlider('sliderMaxHeight', 'valMaxHeight', v => maxHeight = v);
+
+      const toggleHeightCap = document.getElementById('toggleHeightCap');
+      const heightCapSliderWrap = document.getElementById('heightCapSliderWrap');
+      toggleHeightCap.onchange = () => {
+        heightCapEnabled = toggleHeightCap.checked;
+        heightCapSliderWrap.classList.toggle('opacity-50', !heightCapEnabled);
+        heightCapSliderWrap.classList.toggle('pointer-events-none', !heightCapEnabled);
+      };
+
+      // Main Loop
+      let lastTime = performance.now();
+      let frameCount = 0;
+      let fpsTime = 0;
+      const fpsBadge = document.getElementById('fpsBadge');
+      const wg = Math.ceil(GRID_SIZE / 4);
+
+      function frame(now) {
+        try {
+          const dt = Math.min((now - lastTime) / 1000, 0.02);
+          lastTime = now;
+
+          frameCount++;
+          fpsTime += dt;
+          if (fpsTime >= 0.5) {
+            fpsBadge.textContent = Math.round(frameCount / fpsTime) + ' FPS';
+            frameCount = 0;
+            fpsTime = 0;
+          }
+
+          // -------------------------------------------------------------------
+          // Poll Keyboard & Gamepad Inputs
+          // -------------------------------------------------------------------
+          let keyX = 0.0;
+          let keyY = 0.0;
+          if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) keyX -= 1.0;
+          if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) keyX += 1.0;
+          if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) keyY -= 1.0;
+          if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) keyY += 1.0;
+          if (keyX !== 0.0 && keyY !== 0.0) {
+            const inv = 1.0 / Math.SQRT2;
+            keyX *= inv;
+            keyY *= inv;
+          }
+          if (keysDown.has('KeyQ')) yaw += 1.8 * dt;
+          if (keysDown.has('KeyR')) yaw -= 1.8 * dt;
+
+          const isKeySucking = keysDown.has('KeyE') || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || keysDown.has('KeyF');
+
+          let padX = 0.0;
+          let padY = 0.0;
+          let isPadSucking = false;
+          const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+          let activePad = null;
+          for (let i = 0; i < pads.length; i++) {
+            if (pads[i] && pads[i].connected) {
+              activePad = pads[i];
+              break;
+            }
+          }
+          if (activePad) {
+            gamepadBadge.classList.remove('hidden');
+            const dz = 0.15;
+            const lx = Math.abs(activePad.axes[0] || 0) > dz ? activePad.axes[0] : 0;
+            const ly = Math.abs(activePad.axes[1] || 0) > dz ? activePad.axes[1] : 0;
+            padX = lx;
+            padY = ly;
+
+            const rx = Math.abs(activePad.axes[2] || 0) > dz ? activePad.axes[2] : 0;
+            const ry = Math.abs(activePad.axes[3] || 0) > dz ? activePad.axes[3] : 0;
+            yaw -= rx * 2.2 * dt;
+            pitch = Math.max(-1.4, Math.min(1.4, pitch + ry * 1.6 * dt));
+
+            const padJump = !!(activePad.buttons[0] && activePad.buttons[0].pressed);
+            if (padJump && !prevPadJump && cylY <= 0.05) {
+              cylVy = 30.0;
+            }
+            prevPadJump = padJump;
+
+            isPadSucking = !!(
+              (activePad.buttons[1] && activePad.buttons[1].pressed) ||
+              (activePad.buttons[2] && activePad.buttons[2].pressed) ||
+              (activePad.buttons[6] && (activePad.buttons[6].pressed || activePad.buttons[6].value > 0.2)) ||
+              (activePad.buttons[7] && (activePad.buttons[7].pressed || activePad.buttons[7].value > 0.2))
+            );
+          } else {
+            prevPadJump = false;
+          }
+
+          const isSucking = isTouchSucking || isKeySucking || isPadSucking;
+          btnSuction.classList.toggle('ring-4', isSucking);
+          btnSuction.classList.toggle('ring-cyan-300', isSucking);
+
+          // Combine Touch Stick, Keyboard, and Gamepad Left Stick
+          let inputX = stickX + keyX + padX;
+          let inputY = stickY + keyY + padY;
+          const inputLen = Math.hypot(inputX, inputY);
+          if (inputLen > 1.0) {
+            inputX /= inputLen;
+            inputY /= inputLen;
+          }
+
+          // Smooth visual interpolation for virtual analog stick
+          const stickLerp = 1.0 - Math.exp(-22.0 * dt);
+          visBaseX += (targetVisBaseX - visBaseX) * stickLerp;
+          visBaseY += (targetVisBaseY - visBaseY) * stickLerp;
+          const displayKnobX = stickPointerId !== null ? targetVisKnobX : inputX * stickMaxR;
+          const displayKnobY = stickPointerId !== null ? targetVisKnobY : inputY * stickMaxR;
+          visKnobX += (displayKnobX - visKnobX) * stickLerp;
+          visKnobY += (displayKnobY - visKnobY) * stickLerp;
+          if (moveMode) {
+            stickBase.style.transform = `translate(${visBaseX.toFixed(2)}px, ${visBaseY.toFixed(2)}px)`;
+            stickKnob.style.transform = `translate(${visKnobX.toFixed(2)}px, ${visKnobY.toFixed(2)}px)`;
+          }
+
+          // Jump & Gravity Physics
+          const prevCylY = cylY;
+          if (cylY > 0.0 || cylVy !== 0.0) {
+            cylY += cylVy * dt;
+            cylVy -= 68.0 * dt;
+            if (cylY <= 0.0) {
+              cylY = 0.0;
+              if (prevCylY > 0.05) {
+                landImpulse = 1.0;
+              }
+              cylVy = 0.0;
+            }
+          }
+          landImpulse *= 0.72;
+          if (landImpulse < 0.01) landImpulse = 0.0;
+
+          // Movement: Field Scrolling in Move Mode, or Direct Cylinder Movement otherwise
+          let scrollDx = 0.0;
+          let scrollDz = 0.0;
+          const speed = 26.0;
+          const forwardX = -Math.sin(yaw);
+          const forwardZ = -Math.cos(yaw);
+          const rightX = Math.cos(yaw);
+          const rightZ = -Math.sin(yaw);
+
+          const moveVx = (rightX * inputX - forwardX * inputY) * speed;
+          const moveVz = (rightZ * inputX - forwardZ * inputY) * speed;
+          const moveLen = Math.hypot(moveVx, moveVz);
+
+          if (moveMode) {
+            if (moveLen > 0.5) {
+              facingDirX = moveVx / moveLen;
+              facingDirZ = moveVz / moveLen;
+            }
+
+            scrollDx = moveVx * dt;
+            scrollDz = moveVz * dt;
+            worldX += scrollDx;
+            worldZ += scrollDz;
+
+            cylVx = Math.max(-1.5, Math.min(1.5, moveVx / 24.0));
+            cylVz = Math.max(-1.5, Math.min(1.5, moveVz / 24.0));
+          } else {
+            if (moveLen > 0.5) {
+              cylX = Math.max(-30.0, Math.min(30.0, cylX + moveVx * dt));
+              cylZ = Math.max(-30.0, Math.min(30.0, cylZ + moveVz * dt));
+            }
+            const dx = cylX - prevCylX;
+            const dz = cylZ - prevCylZ;
+            const dLen = Math.hypot(dx, dz);
+            if (dLen > 0.01) {
+              facingDirX = dx / dLen;
+              facingDirZ = dz / dLen;
+            }
+            cylVx = Math.max(-1.5, Math.min(1.5, dx / (GRID_SIZE * 0.016)));
+            cylVz = Math.max(-1.5, Math.min(1.5, dz / (GRID_SIZE * 0.016)));
+            prevCylX = cylX;
+            prevCylZ = cylZ;
+          }
+
+          const baseTarget = moveMode ? [0, cylY * 0.4 + 10.0, 0] : [0, 24.0, 0];
+          const target = [
+            baseTarget[0] + panOffset[0],
+            baseTarget[1] + panOffset[1],
+            baseTarget[2] + panOffset[2]
+          ];
+          currentEye = [
+            target[0] + distance * Math.cos(pitch) * Math.sin(yaw),
+            target[1] + distance * Math.sin(pitch) + (moveMode ? 8.0 : 4.0),
+            target[2] + distance * Math.cos(pitch) * Math.cos(yaw)
+          ];
+          const view = Mat4.lookAt(currentEye, target, [0, 1, 0]);
+          const proj = Mat4.perspective(Math.PI / 4, canvas.width / canvas.height, 0.5, 500.0);
+          const viewProj = Mat4.multiply(proj, view);
+          currentInvViewProj = Mat4.invert(viewProj);
+
+          const camData = new Float32Array(44);
+          camData.set(viewProj, 0);
+          camData.set(currentInvViewProj, 16);
+          camData.set(currentEye, 32);
+          camData[35] = cylY;
+          camData[36] = cylX;
+          camData[37] = cylZ;
+          camData[38] = CYL_RADIUS;
+          camData[39] = CYL_HEIGHT;
+          camData[40] = ((worldX % 4.0) + 4.0) % 4.0;
+          camData[41] = ((worldZ % 4.0) + 4.0) % 4.0;
+          device.queue.writeBuffer(camBuffer, 0, camData);
+
+          const encoder = device.createCommandEncoder();
+
+          if (isPlaying) {
+            device.queue.writeBuffer(simParamBuffer, 0, new Float32Array([
+              GRID_SIZE, 0.016, buoyancy, dissipation,
+              emitterRadius, (now * 0.001) % 1000.0, cylX, cylZ,
+              cylVx, cylVz, CYL_RADIUS, CYL_HEIGHT,
+              simMode, turbulence, emitterMode, heightCapEnabled ? maxHeight : 0.0,
+              cylY, scrollDx, scrollDz, worldX,
+              worldZ, landImpulse, isSucking ? 1.0 : 0.0, facingDirX,
+              facingDirZ, 0.0, 0.0, 0.0
+            ]));
+
+            const pass = encoder.beginComputePass();
+            const dispatch = (pipeline, inA, inB, inC, out) => {
+              pass.setPipeline(pipeline);
+              pass.setBindGroup(0, makeComputeBG(inA, inB, inC, out));
+              pass.dispatchWorkgroups(wg, wg, wg);
+            };
+
+            dispatch(pAdvectVel, velA, velA, velA, velB);
+            dispatch(pAdvectDenFwd, denA, velB, velB, denHat);
+            dispatch(pMacCormackDen, denA, denHat, velB, denB);
+            dispatch(pEmitSmoke, denB, denB, denB, denA);
+            dispatch(pComputeVort, velB, velB, velB, vortTex);
+            dispatch(pAddForces, velB, denA, vortTex, velA);
+            dispatch(pDivergence, velA, velA, velA, divTex);
+
+            for (let i = 0; i < 18; i++) {
+              dispatch(pJacobi, presA, divTex, divTex, presB);
+              [presA, presB] = [presB, presA];
+            }
+
+            dispatch(pGradSub, velA, presA, presA, velB);
+            [velA, velB] = [velB, velA];
+
+            pass.end();
+          }
+
+          const renderBG = device.createBindGroup({
+            layout: renderBGL,
+            entries: [
+              { binding: 0, resource: { buffer: camBuffer } },
+              { binding: 1, resource: linearSampler },
+              { binding: 2, resource: denA.createView() },
+            ]
+          });
+
+          const rPass = encoder.beginRenderPass({
+            colorAttachments: [{
+              view: context.getCurrentTexture().createView(),
+              clearValue: { r: 0.035, g: 0.043, b: 0.063, a: 1.0 },
+              loadOp: 'clear',
+              storeOp: 'store'
+            }]
+          });
+
+          rPass.setPipeline(linePipeline);
+          rPass.setBindGroup(0, renderBG);
+          rPass.setVertexBuffer(0, lineBuffer);
+          rPass.draw(lineVertexCount);
+
+          rPass.setPipeline(rayPipeline);
+          rPass.setBindGroup(0, renderBG);
+          rPass.draw(3);
+
+          rPass.end();
+          device.queue.submit([encoder.finish()]);
+
+          requestAnimationFrame(frame);
+        } catch (err) {
+          errorMsg.textContent = '描画ループでエラーが発生しました: ' + err.message;
+          errorBox.classList.remove('hidden');
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    init();
+  </script>
+</body>
+</html>
