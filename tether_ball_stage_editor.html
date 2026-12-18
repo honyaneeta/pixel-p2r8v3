@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tether Ball 3D ステージ制作ツール v7</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    background-color: #10141c;
+    color: #e6eef8;
+    font-family: monospace;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  #header {
+    height: 36px;
+    background: #1a2130;
+    border-bottom: 1px solid #303c54;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  #header .title {
+    color: #8fd3ff;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+  }
+  #header .info {
+    color: #ffd970;
+    font-size: 11px;
+  }
+  #workspace {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  #canvas-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0e14;
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas#preview-canvas {
+    width: min(100%, calc((100dvh - 36px) * 256 / 212));
+    max-height: 100%;
+    aspect-ratio: 256 / 212;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 2px solid #3a4763;
+    background: #000;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  #view-hint {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    background: rgba(12, 16, 24, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 4px;
+    padding: 4px 7px;
+    font-size: 10px;
+    color: #bfd6f6;
+    pointer-events: none;
+  }
+  /* 2D高さマップ専用サイドバー（スマホ縦画面では下部にフル表示） */
+  #sidebar {
+    width: 268px;
+    background: #171d29;
+    border-left: 1px solid #303c54;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 10px;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .panel-sec {
+    background: #202838;
+    border: 1px solid #34415c;
+    border-radius: 6px;
+    padding: 8px;
+  }
+  .sec-title {
+    font-size: 11px;
+    font-weight: bold;
+    color: #9ed2ff;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .btn-row {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  button.tool-btn {
+    flex: 1;
+    min-width: 48px;
+    padding: 5px 6px;
+    background: #2d384f;
+    border: 1px solid #48597a;
+    border-radius: 4px;
+    color: #e6eef8;
+    font-family: monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background 0.08s;
+  }
+  button.tool-btn:hover {
+    background: #3a4966;
+  }
+  button.tool-btn.active {
+    background: #2d7bc4;
+    border-color: #8fd3ff;
+    color: #fff;
+    font-weight: bold;
+  }
+  button.tool-btn.accent {
+    background: #246b53;
+    border-color: #54d1a3;
+    color: #eafff7;
+    font-weight: bold;
+  }
+  button.tool-btn.accent:hover {
+    background: #2f8567;
+  }
+  .grid-2d {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 2px;
+    background: #121722;
+    padding: 4px;
+    border-radius: 4px;
+    border: 1px solid #303c54;
+    touch-action: none;
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: bold;
+    cursor: pointer;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .cell.start-cell {
+    outline: 2px solid #ff70d0;
+    outline-offset: -2px;
+  }
+  .cell .tag-badge {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.65);
+    pointer-events: none;
+  }
+  /* 0m〜100m までの高さ色分け */
+  .h0 { background: #3f6e3a; color: #d8ffd4; }
+  .h1 { background: #5b8e48; color: #ffffff; }
+  .h2 { background: #7f8c3a; color: #fff8d6; }
+  .h3 { background: #a87b3e; color: #fff0d6; }
+  .h4 { background: #a8543e; color: #ffe7d6; }
+  .h5 { background: #9c4362; color: #ffe0ec; }
+  .h6 { background: #6b469c; color: #f0e0ff; }
+  .h7 { background: #3c6ea8; color: #e0f2ff; }
+  .h8 { background: #d6e4f0; color: #162235; }
+
+  .slider-row {
+    margin-top: 6px;
+    font-size: 11px;
+  }
+  .slider-row label {
+    display: flex;
+    justify-content: space-between;
+    color: #cfe4ff;
+    margin-bottom: 2px;
+  }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: #58b6ff;
+  }
+  .text-inp {
+    width: 100%;
+    background: #10151f;
+    border: 1px solid #3c4b6b;
+    border-radius: 4px;
+    color: #fff;
+    font-family: monospace;
+    font-size: 11px;
+    padding: 5px 6px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    background: #283349;
+    border: 1px solid #48597a;
+    border-radius: 12px;
+    font-size: 10px;
+    color: #e6eef8;
+    cursor: pointer;
+  }
+  .tag-chip.active {
+    background: #1d4e78;
+    border-color: #7ccbff;
+    font-weight: bold;
+  }
+  .tag-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  textarea#json-box {
+    width: 100%;
+    height: 62px;
+    background: #10151f;
+    border: 1px solid #34415c;
+    border-radius: 4px;
+    color: #a9f0c8;
+    font-family: monospace;
+    font-size: 10px;
+    padding: 4px;
+    resize: vertical;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* フローティング・ツールパレット */
+  #tool-palette {
+    position: fixed;
+    top: 44px;
+    right: 10px;
+    width: min(276px, calc(100vw - 20px));
+    max-height: calc(100dvh - 56px);
+    background: rgba(23, 29, 41, 0.94);
+    border: 1px solid #48597a;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(6px);
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #tool-palette.collapsed {
+    width: auto;
+    min-width: 140px;
+  }
+  #tool-palette.dragging {
+    opacity: 0.92;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+  }
+  #palette-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    background: #232d42;
+    border-bottom: 1px solid #3a4763;
+    cursor: grab;
+    touch-action: none;
+    flex-shrink: 0;
+  }
+  #tool-palette.collapsed #palette-header {
+    border-bottom: none;
+  }
+  #palette-header:active {
+    cursor: grabbing;
+  }
+  #palette-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: bold;
+    color: #9ed2ff;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .drag-grip {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 2px;
+    opacity: 0.8;
+  }
+  .drag-grip span {
+    display: block;
+    width: 10px;
+    height: 1.5px;
+    background: #9ed2ff;
+    border-radius: 1px;
+  }
+  #palette-toggle-btn {
+    padding: 3px 8px;
+    background: #344363;
+    border: 1px solid #59709e;
+    border-radius: 4px;
+    color: #e6eef8;
+    font-family: monospace;
+    font-size: 10px;
+    font-weight: bold;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #palette-body {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+  #tool-palette.collapsed #palette-body {
+    display: none;
+  }
+
+  @media (max-width: 760px) {
+    #workspace {
+      flex-direction: column;
+    }
+    #canvas-wrap {
+      height: 44dvh;
+      flex: none;
+    }
+    canvas#preview-canvas {
+      height: 100%;
+      width: auto;
+      max-width: 100%;
+    }
+    #sidebar {
+      width: 100%;
+      flex: 1;
+      border-left: none;
+      border-top: 1px solid #303c54;
+      padding: 8px;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    #sidebar .panel-sec {
+      width: 100%;
+      max-width: 360px;
+    }
+    #tool-palette {
+      top: 42px;
+      right: 8px;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="header">
+    <span class="title">TETHER BALL 3D ステージ制作ツール v7</span>
+    <span class="info" id="hover-info">40m×40m (10×10 / 最大100m)</span>
+  </div>
+
+  <div id="workspace">
+    <div id="canvas-wrap">
+      <canvas id="preview-canvas" width="256" height="212"></canvas>
+      <div id="view-hint">3D: 1本指=回転 / 2本指上下=高さ / ピンチ=ズーム</div>
+    </div>
+
+    <div id="sidebar">
+      <div class="panel-sec">
+        <div class="sec-title">
+          <span>2D 高さマップ (+Zが下 / +Xが右)</span>
+          <span style="color:#ff94e0; font-size:9px;">桃枠=開始 / ●=旗タグ</span>
+        </div>
+        <div class="grid-2d" id="grid-2d"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- フローティング・ツールパレット -->
+  <div id="tool-palette" class="collapsed">
+    <div id="palette-header">
+      <div id="palette-title">
+        <span class="drag-grip" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>ツールパレット</span>
+      </div>
+      <button type="button" id="palette-toggle-btn" aria-expanded="false">開く</button>
+    </div>
+    <div id="palette-body">
+      <div class="panel-sec">
+        <div class="sec-title">編集モード / 高さブラシ (0〜100m)</div>
+        <div class="btn-row" id="mode-btns">
+          <button class="tool-btn active" data-mode="paint">高さ指定</button>
+          <button class="tool-btn" data-mode="raise" id="btn-mode-raise">+2m</button>
+          <button class="tool-btn" data-mode="lower" id="btn-mode-lower">-2m</button>
+          <button class="tool-btn" data-mode="start">開始位置</button>
+          <button class="tool-btn" data-mode="tag">旗タグ</button>
+          <button class="tool-btn" data-mode="tag-erase">旗削除</button>
+        </div>
+        <div class="slider-row">
+          <label><span>ブラシ高さ</span><span id="val-brush-h">10m</span></label>
+          <input type="range" id="inp-brush-h" min="0" max="100" step="2" value="10">
+        </div>
+        <div class="btn-row" id="height-btns" style="margin-top:6px;">
+          <button class="tool-btn" data-h="0">0</button>
+          <button class="tool-btn" data-h="10">10</button>
+          <button class="tool-btn" data-h="20">20</button>
+          <button class="tool-btn" data-h="50">50</button>
+          <button class="tool-btn" data-h="100">100</button>
+        </div>
+        <div class="btn-row" id="step-btns" style="margin-top:4px;">
+          <button class="tool-btn active" data-step="2">段差2m</button>
+          <button class="tool-btn" data-step="10">段差10m</button>
+          <button class="tool-btn" data-step="20">段差20m</button>
+        </div>
+      </div>
+
+      <div class="panel-sec">
+        <div class="sec-title">旗タグ定義 (敵・オブジェクト用)</div>
+        <input type="text" id="inp-tag-name" class="text-inp" value="enemy_slime" placeholder="タグ名を入力 (例: enemy_slime, coin)">
+        <div class="btn-row" style="margin-top:5px;">
+          <button class="tool-btn accent" id="btn-add-tag">定義に追加</button>
+          <button class="tool-btn" id="btn-clear-tags">全旗クリア</button>
+        </div>
+        <div class="tag-chips" id="tag-chips"></div>
+      </div>
+
+      <div class="panel-sec">
+        <div class="sec-title">プリセット / カメラ</div>
+        <div class="btn-row">
+          <button class="tool-btn" id="btn-flat">平坦(0m)</button>
+          <button class="tool-btn" id="btn-random">ランダム</button>
+          <button class="tool-btn" id="btn-stairs">階段</button>
+          <button class="tool-btn" id="btn-tower">100m塔</button>
+        </div>
+        <div class="slider-row">
+          <label><span>カメラ回転 (Yaw)</span><span id="val-yaw">180°</span></label>
+          <input type="range" id="inp-yaw" min="-180" max="180" step="1" value="180">
+        </div>
+        <div class="slider-row">
+          <label><span>カメラ俯角 (Pitch)</span><span id="val-pitch">32°</span></label>
+          <input type="range" id="inp-pitch" min="-10" max="80" step="1" value="32">
+        </div>
+        <div class="slider-row">
+          <label><span>カメラ距離</span><span id="val-dist">48m</span></label>
+          <input type="range" id="inp-dist" min="18" max="220" step="1" value="48">
+        </div>
+        <div class="slider-row">
+          <label><span>注視点の高さ (Target Y)</span><span id="val-target-y">2m</span></label>
+          <input type="range" id="inp-target-y" min="0" max="100" step="1" value="2">
+        </div>
+      </div>
+
+      <div class="panel-sec">
+        <div class="sec-title">JSON 書き出し / 読み込み</div>
+        <textarea id="json-box" spellcheck="false" placeholder="ここにステージJSONが表示されます"></textarea>
+        <div class="btn-row" style="margin-top:6px;">
+          <button class="tool-btn accent" id="btn-export-json">JSON生成</button>
+          <button class="tool-btn" id="btn-copy-json">コピー</button>
+          <button class="tool-btn" id="btn-download-json">保存</button>
+        </div>
+        <div class="btn-row" style="margin-top:4px;">
+          <button class="tool-btn" id="btn-import-json">テキストから読込</button>
+          <button class="tool-btn" id="btn-load-file">JSONファイル読込</button>
+        </div>
+        <input type="file" id="file-input" accept=".json,application/json" style="display:none;">
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // --- 1. ゲーム本編互換の定数 ---
+  const FIELD_HALF = 20.0;
+  const GROUND_DIV = 10;
+  const TILE_STEP = (FIELD_HALF * 2) / GROUND_DIV; // 4.0m
+  const GROUND_BASE_Y = -2.0;
+  const MAX_HEIGHT = 100.0;
+
+  const WIDTH = 256;
+  const HEIGHT = 212;
+  const NPIX = WIDTH * HEIGHT;
+
+  const terrainHeights = new Float32Array(GROUND_DIV * GROUND_DIV);
+  let startCell = { gx: 5, gz: 4 };
+
+  // タグ定義と配置された旗リスト
+  const tagDefs = ['enemy_slime', 'enemy_turret', 'coin', 'goal'];
+  const cellTags = new Array(GROUND_DIV * GROUND_DIV).fill(''); // '' or tag string
+  let activeTag = 'enemy_slime';
+
+  let editMode = 'paint'; // 'paint' | 'raise' | 'lower' | 'start' | 'tag' | 'tag-erase'
+  let brushHeight = 10.0;
+  let stepAmount = 2.0;
+
+  // タグ名から安定した色を決定
+  function tagColorRGB(name) {
+    let h = 2166136261;
+    for (let i = 0; i < name.length; i++) {
+      h ^= name.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const hue = Math.abs(h) % 360;
+    const s = 0.78, l = 0.56;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (hue < 60) { r = c; g = x; }
+    else if (hue < 120) { r = x; g = c; }
+    else if (hue < 180) { g = c; b = x; }
+    else if (hue < 240) { g = x; b = c; }
+    else if (hue < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return {
+      r: Math.round((r + m) * 255),
+      g: Math.round((g + m) * 255),
+      b: Math.round((b + m) * 255),
+      css: `rgb(${Math.round((r + m) * 255)}, ${Math.round((g + m) * 255)}, ${Math.round((b + m) * 255)})`
+    };
+  }
+
+  // --- 2. テクスチャ・ラスタライザ ---
+  const canvas = document.getElementById('preview-canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const imgData = ctx.createImageData(WIDTH, HEIGHT);
+  const frameBuf = new Uint32Array(imgData.data.buffer);
+  const zBuf = new Float32Array(NPIX);
+
+  function packABGR(r, g, b) {
+    return (255 << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255);
+  }
+  function makeTexture(size, fn) {
+    const tex = new Uint32Array(size * size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) tex[y * size + x] = fn(x, y, size);
+    }
+    return tex;
+  }
+  const TEX_SIZE = 32;
+  const texGround = makeTexture(TEX_SIZE, (x, y, s) => {
+    const border = (x === 0 || y === 0 || x === s - 1 || y === s - 1);
+    const sub = ((x >> 3) + (y >> 3)) & 1;
+    const noise = ((x * 37 + y * 17) & 7) - 3;
+    let r = sub ? 86 : 74, g = sub ? 148 : 132, b = sub ? 78 : 68;
+    if (border) { r -= 20; g -= 24; b -= 18; }
+    return packABGR(r + noise, g + noise, b + noise);
+  });
+  const texCliff = makeTexture(TEX_SIZE, (x, y, s) => {
+    const strata = ((y >> 2) + ((x >> 3) & 1)) & 1;
+    const noise = ((x * 29 + y * 43) & 15) - 7;
+    let r = strata ? 124 : 104, g = strata ? 96 : 80, b = strata ? 70 : 58;
+    if (y < 3) { r = 68; g = 122; b = 60; }
+    return packABGR(r + noise, g + noise, b + noise);
+  });
+  const texStart = makeTexture(16, (x, y) => {
+    const checker = ((x >> 2) + (y >> 2)) & 1;
+    return checker ? packABGR(255, 85, 200) : packABGR(255, 240, 120);
+  });
+  const texPole = makeTexture(4, () => packABGR(225, 232, 240));
+  const flagTexCache = new Map();
+  function getFlagTex(tagName) {
+    if (flagTexCache.has(tagName)) return flagTexCache.get(tagName);
+    const col = tagColorRGB(tagName);
+    const tex = makeTexture(8, (x, y) => {
+      const border = (x === 0 || y === 0 || x === 7 || y === 7);
+      const r = border ? Math.max(0, col.r - 45) : col.r;
+      const g = border ? Math.max(0, col.g - 45) : col.g;
+      const b = border ? Math.max(0, col.b - 45) : col.b;
+      return packABGR(r, g, b);
+    });
+    flagTexCache.set(tagName, tex);
+    return tex;
+  }
+
+  const sunDirRaw = { x: 0.45, y: 1.0, z: 0.35 };
+  const sunLen = Math.hypot(sunDirRaw.x, sunDirRaw.y, sunDirRaw.z);
+  const sunDir = { x: sunDirRaw.x / sunLen, y: sunDirRaw.y / sunLen, z: sunDirRaw.z / sunLen };
+
+  // 初期カメラ: +Z側から-Z方向を見る (yaw = PI)
+  const camera = {
+    x: 0, y: 20, z: 40,
+    targetX: 0, targetY: 2.0, targetZ: 0,
+    dist: 48,
+    yaw: Math.PI,
+    pitch: -0.56,
+    fov: 210
+  };
+  let camSinY = 0, camCosY = -1, camSinP = 0, camCosP = 1;
+
+  function updateCamera() {
+    const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
+    const sy = Math.sin(camera.yaw), cy = Math.cos(camera.yaw);
+    camera.x = camera.targetX - sy * cp * camera.dist;
+    camera.y = camera.targetY - sp * camera.dist;
+    camera.z = camera.targetZ - cy * cp * camera.dist;
+    camSinY = sy; camCosY = cy; camSinP = sp; camCosP = cp;
+  }
+
+  function worldToCamera(wx, wy, wz) {
+    const dx = wx - camera.x, dy = wy - camera.y, dz = wz - camera.z;
+    // 右手座標系: +Z側から-Z方向を見る(yaw=PI)ときに +Xが右、+Yが上、奥(-Z)がカメラ前方(+z2)
+    const x1 = -dx * camCosY + dz * camSinY;
+    const z1 = dx * camSinY + dz * camCosY;
+    const y2 = dy * camCosP - z1 * camSinP;
+    const z2 = dy * camSinP + z1 * camCosP;
+    return { x: x1, y: y2, z: z2 };
+  }
+
+  const NEAR_CLIP = 0.25;
+  function projectCam(cv) {
+    const invZ = 1.0 / cv.z;
+    return {
+      sx: WIDTH * 0.5 + cv.x * camera.fov * invZ,
+      sy: HEIGHT * 0.5 - cv.y * camera.fov * invZ,
+      invZ
+    };
+  }
+  function shadeColor(abgr, factor) {
+    const r = Math.min(255, ((abgr & 255) * factor) | 0);
+    const g = Math.min(255, (((abgr >> 8) & 255) * factor) | 0);
+    const b = Math.min(255, (((abgr >> 16) & 255) * factor) | 0);
+    return (255 << 24) | (b << 16) | (g << 8) | r;
+  }
+
+  function drawTexturedTri3D(v0, v1, v2, tex, texSize, lightFactor, doubleSided = false) {
+    const c0 = worldToCamera(v0.x, v0.y, v0.z);
+    const c1 = worldToCamera(v1.x, v1.y, v1.z);
+    const c2 = worldToCamera(v2.x, v2.y, v2.z);
+    if (c0.z < NEAR_CLIP && c1.z < NEAR_CLIP && c2.z < NEAR_CLIP) return;
+
+    const verts = [
+      { cx: c0.x, cy: c0.y, cz: c0.z, u: v0.u, v: v0.v },
+      { cx: c1.x, cy: c1.y, cz: c1.z, u: v1.u, v: v1.v },
+      { cx: c2.x, cy: c2.y, cz: c2.z, u: v2.u, v: v2.v }
+    ];
+    const clipped = [];
+    for (let i = 0; i < 3; i++) {
+      const a = verts[i], b = verts[(i + 1) % 3];
+      const aIn = a.cz >= NEAR_CLIP, bIn = b.cz >= NEAR_CLIP;
+      if (aIn) clipped.push(a);
+      if (aIn !== bIn) {
+        const t = (NEAR_CLIP - a.cz) / (b.cz - a.cz);
+        clipped.push({
+          cx: a.cx + (b.cx - a.cx) * t,
+          cy: a.cy + (b.cy - a.cy) * t,
+          cz: NEAR_CLIP,
+          u: a.u + (b.u - a.u) * t,
+          v: a.v + (b.v - a.v) * t
+        });
+      }
+    }
+    if (clipped.length < 3) return;
+    for (let i = 1; i < clipped.length - 1; i++) {
+      rasterizeScreenTri(clipped[0], clipped[i], clipped[i + 1], tex, texSize, lightFactor, doubleSided);
+    }
+  }
+
+  function rasterizeScreenTri(a, b, c, tex, texSize, lightFactor, doubleSided) {
+    const p0 = projectCam({ x: a.cx, y: a.cy, z: a.cz });
+    const p1 = projectCam({ x: b.cx, y: b.cy, z: b.cz });
+    const p2 = projectCam({ x: c.cx, y: c.cy, z: c.cz });
+    const area = (p1.sx - p0.sx) * (p2.sy - p0.sy) - (p1.sy - p0.sy) * (p2.sx - p0.sx);
+    if (!doubleSided && area <= 0.05) return;
+    if (doubleSided && Math.abs(area) < 0.05) return;
+
+    const minX = Math.max(0, Math.floor(Math.min(p0.sx, p1.sx, p2.sx)));
+    const maxX = Math.min(WIDTH - 1, Math.ceil(Math.max(p0.sx, p1.sx, p2.sx)));
+    const minY = Math.max(0, Math.floor(Math.min(p0.sy, p1.sy, p2.sy)));
+    const maxY = Math.min(HEIGHT - 1, Math.ceil(Math.max(p0.sy, p1.sy, p2.sy)));
+    if (minX > maxX || minY > maxY) return;
+
+    const invArea = 1.0 / area;
+    const mask = texSize - 1;
+    const uz0 = a.u * p0.invZ, vz0 = a.v * p0.invZ;
+    const uz1 = b.u * p1.invZ, vz1 = b.v * p1.invZ;
+    const uz2 = c.u * p2.invZ, vz2 = c.v * p2.invZ;
+
+    for (let y = minY; y <= maxY; y++) {
+      const py = y + 0.5, rowOff = y * WIDTH;
+      for (let x = minX; x <= maxX; x++) {
+        const px = x + 0.5;
+        const w0 = ((p1.sx - px) * (p2.sy - py) - (p1.sy - py) * (p2.sx - px)) * invArea;
+        if (w0 < -1e-4) continue;
+        const w1 = ((p2.sx - px) * (p0.sy - py) - (p2.sy - py) * (p0.sx - px)) * invArea;
+        if (w1 < -1e-4) continue;
+        const w2 = 1.0 - w0 - w1;
+        if (w2 < -1e-4) continue;
+
+        const invZ = w0 * p0.invZ + w1 * p1.invZ + w2 * p2.invZ;
+        const z = 1.0 / invZ;
+        const idx = rowOff + x;
+        if (z >= zBuf[idx]) continue;
+        zBuf[idx] = z;
+
+        const u = (w0 * uz0 + w1 * uz1 + w2 * uz2) * z;
+        const v = (w0 * vz0 + w1 * vz1 + w2 * vz2) * z;
+        const tu = ((u * texSize) | 0) & mask;
+        const tv = ((v * texSize) | 0) & mask;
+        frameBuf[idx] = shadeColor(tex[tv * texSize + tu], lightFactor);
+      }
+    }
+  }
+
+  // --- 3. メッシュ構築 ---
+  const terrainTris = [];
+  const flagLabels = []; // 描画後に2Dオーバーレイでタグ名を表示するリスト
+
+  function addQuad(p0, p1, p2, p3, nx, ny, nz, tex, texSize, uvU, uvV, doubleSided = false) {
+    const ndotl = nx * sunDir.x + ny * sunDir.y + nz * sunDir.z;
+    const light = doubleSided ? 0.92 : (0.44 + 0.56 * Math.max(0, ndotl));
+    const v0 = { x: p0.x, y: p0.y, z: p0.z, u: 0, v: uvV };
+    const v1 = { x: p1.x, y: p1.y, z: p1.z, u: uvU, v: uvV };
+    const v2 = { x: p2.x, y: p2.y, z: p2.z, u: uvU, v: 0 };
+    const v3 = { x: p3.x, y: p3.y, z: p3.z, u: 0, v: 0 };
+    terrainTris.push({ tri: [v0, v1, v2], tex, texSize, light, doubleSided });
+    terrainTris.push({ tri: [v0, v2, v3], tex, texSize, light, doubleSided });
+  }
+
+  function rebuildMesh() {
+    terrainTris.length = 0;
+    flagLabels.length = 0;
+
+    for (let gz = 0; gz < GROUND_DIV; gz++) {
+      for (let gx = 0; gx < GROUND_DIV; gx++) {
+        const idx = gz * GROUND_DIV + gx;
+        const h = terrainHeights[idx];
+        const x0 = -FIELD_HALF + gx * TILE_STEP;
+        const x1 = x0 + TILE_STEP;
+        const z0 = -FIELD_HALF + gz * TILE_STEP;
+        const z1 = z0 + TILE_STEP;
+        const isStart = (gx === startCell.gx && gz === startCell.gz);
+
+        addQuad(
+          { x: x0, y: h, z: z0 }, { x: x1, y: h, z: z0 },
+          { x: x1, y: h, z: z1 }, { x: x0, y: h, z: z1 },
+          0, 1, 0, isStart ? texStart : texGround, isStart ? 16 : TEX_SIZE, 2.0, 2.0
+        );
+
+        const hSouth = (gz > 0) ? terrainHeights[(gz - 1) * GROUND_DIV + gx] : GROUND_BASE_Y;
+        if (h > hSouth + 1e-3) {
+          addQuad(
+            { x: x0, y: hSouth, z: z0 }, { x: x1, y: hSouth, z: z0 },
+            { x: x1, y: h, z: z0 }, { x: x0, y: h, z: z0 },
+            0, 0, -1, texCliff, TEX_SIZE, 2.0, Math.max(0.5, (h - hSouth) * 0.5)
+          );
+        }
+        const hNorth = (gz < GROUND_DIV - 1) ? terrainHeights[(gz + 1) * GROUND_DIV + gx] : GROUND_BASE_Y;
+        if (h > hNorth + 1e-3) {
+          addQuad(
+            { x: x1, y: hNorth, z: z1 }, { x: x0, y: hNorth, z: z1 },
+            { x: x0, y: h, z: z1 }, { x: x1, y: h, z: z1 },
+            0, 0, 1, texCliff, TEX_SIZE, 2.0, Math.max(0.5, (h - hNorth) * 0.5)
+          );
+        }
+        const hWest = (gx > 0) ? terrainHeights[gz * GROUND_DIV + (gx - 1)] : GROUND_BASE_Y;
+        if (h > hWest + 1e-3) {
+          addQuad(
+            { x: x0, y: hWest, z: z1 }, { x: x0, y: hWest, z: z0 },
+            { x: x0, y: h, z: z0 }, { x: x0, y: h, z: z1 },
+            -1, 0, 0, texCliff, TEX_SIZE, 2.0, Math.max(0.5, (h - hWest) * 0.5)
+          );
+        }
+        const hEast = (gx < GROUND_DIV - 1) ? terrainHeights[gz * GROUND_DIV + (gx + 1)] : GROUND_BASE_Y;
+        if (h > hEast + 1e-3) {
+          addQuad(
+            { x: x1, y: hEast, z: z0 }, { x: x1, y: hEast, z: z1 },
+            { x: x1, y: h, z: z1 }, { x: x1, y: h, z: z0 },
+            1, 0, 0, texCliff, TEX_SIZE, 2.0, Math.max(0.5, (h - hEast) * 0.5)
+          );
+        }
+
+        // タグの旗を地形に立てる
+        const tag = cellTags[idx];
+        if (tag) {
+          const cx = -FIELD_HALF + (gx + 0.5) * TILE_STEP;
+          const cz = -FIELD_HALF + (gz + 0.5) * TILE_STEP;
+          const pr = 0.08;
+          const poleH = 3.2;
+          // 支柱（4面）
+          addQuad({x:cx-pr,y:h,z:cz-pr},{x:cx+pr,y:h,z:cz-pr},{x:cx+pr,y:h+poleH,z:cz-pr},{x:cx-pr,y:h+poleH,z:cz-pr},0,0,-1,texPole,4,1,1);
+          addQuad({x:cx+pr,y:h,z:cz+pr},{x:cx-pr,y:h,z:cz+pr},{x:cx-pr,y:h+poleH,z:cz+pr},{x:cx+pr,y:h+poleH,z:cz+pr},0,0,1,texPole,4,1,1);
+          addQuad({x:cx-pr,y:h,z:cz+pr},{x:cx-pr,y:h,z:cz-pr},{x:cx-pr,y:h+poleH,z:cz-pr},{x:cx-pr,y:h+poleH,z:cz+pr},-1,0,0,texPole,4,1,1);
+          addQuad({x:cx+pr,y:h,z:cz-pr},{x:cx+pr,y:h,z:cz+pr},{x:cx+pr,y:h+poleH,z:cz+pr},{x:cx+pr,y:h+poleH,z:cz-pr},1,0,0,texPole,4,1,1);
+          // 旗布（両面描画）
+          const fTex = getFlagTex(tag);
+          addQuad(
+            { x: cx + pr, y: h + poleH - 1.15, z: cz },
+            { x: cx + pr + 1.9, y: h + poleH - 0.95, z: cz },
+            { x: cx + pr + 1.9, y: h + poleH - 0.05, z: cz },
+            { x: cx + pr, y: h + poleH, z: cz },
+            0, 0, 1, fTex, 8, 1, 1, true
+          );
+          flagLabels.push({ x: cx + 0.9, y: h + poleH + 0.45, z: cz, text: tag, color: tagColorRGB(tag).css });
+        }
+      }
+    }
+
+    // 開始位置マーカー
+    const sx = -FIELD_HALF + (startCell.gx + 0.5) * TILE_STEP;
+    const sz = -FIELD_HALF + (startCell.gz + 0.5) * TILE_STEP;
+    const sy = terrainHeights[startCell.gz * GROUND_DIV + startCell.gx];
+    const r = 0.45, mh = 1.6;
+    addQuad({x:sx-r,y:sy,z:sz-r},{x:sx+r,y:sy,z:sz-r},{x:sx+r,y:sy+mh,z:sz-r},{x:sx-r,y:sy+mh,z:sz-r},0,0,-1,texStart,16,1,1);
+    addQuad({x:sx+r,y:sy,z:sz+r},{x:sx-r,y:sy,z:sz+r},{x:sx-r,y:sy+mh,z:sz+r},{x:sx+r,y:sy+mh,z:sz+r},0,0,1,texStart,16,1,1);
+    addQuad({x:sx-r,y:sy,z:sz+r},{x:sx-r,y:sy,z:sz-r},{x:sx-r,y:sy+mh,z:sz-r},{x:sx-r,y:sy+mh,z:sz+r},-1,0,0,texStart,16,1,1);
+    addQuad({x:sx+r,y:sy,z:sz-r},{x:sx+r,y:sy,z:sz+r},{x:sx+r,y:sy+mh,z:sz+r},{x:sx+r,y:sy+mh,z:sz-r},1,0,0,texStart,16,1,1);
+    addQuad({x:sx-r,y:sy+mh,z:sz-r},{x:sx+r,y:sy+mh,z:sz-r},{x:sx+r,y:sy+mh,z:sz+r},{x:sx-r,y:sy+mh,z:sz+r},0,1,0,texStart,16,1,1);
+  }
+
+  const SKY_COLOR = packABGR(96, 168, 232);
+  function render() {
+    updateCamera();
+    frameBuf.fill(SKY_COLOR);
+    zBuf.fill(1e9);
+    for (let i = 0; i < terrainTris.length; i++) {
+      const m = terrainTris[i];
+      drawTexturedTri3D(m.tri[0], m.tri[1], m.tri[2], m.tex, m.texSize, m.light, m.doubleSided);
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    // 旗のタグ文字列オーバーレイ描画
+    if (flagLabels.length > 0) {
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < flagLabels.length; i++) {
+        const fl = flagLabels[i];
+        const cv = worldToCamera(fl.x, fl.y, fl.z);
+        if (cv.z < NEAR_CLIP) continue;
+        const p = projectCam(cv);
+        if (p.sx < -20 || p.sx > WIDTH + 20 || p.sy < -10 || p.sy > HEIGHT + 10) continue;
+        const px = Math.round(p.sx);
+        const py = Math.round(p.sy);
+        const tw = ctx.measureText(fl.text).width + 4;
+        ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+        ctx.fillRect(px - tw / 2, py - 5, tw, 10);
+        ctx.fillStyle = fl.color;
+        ctx.fillText(fl.text, px, py + 0.5);
+      }
+    }
+  }
+
+  // --- 4. タグ定義UI ---
+  const inpTagName = document.getElementById('inp-tag-name');
+  const tagChipsEl = document.getElementById('tag-chips');
+
+  function renderTagChips() {
+    tagChipsEl.innerHTML = '';
+    for (let i = 0; i < tagDefs.length; i++) {
+      const name = tagDefs[i];
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'tag-chip' + (name === activeTag ? ' active' : '');
+      const dot = document.createElement('span');
+      dot.className = 'tag-dot';
+      dot.style.background = tagColorRGB(name).css;
+      chip.appendChild(dot);
+      chip.appendChild(document.createTextNode(name));
+      chip.addEventListener('click', () => {
+        activeTag = name;
+        inpTagName.value = name;
+        setEditMode('tag');
+        renderTagChips();
+      });
+      tagChipsEl.appendChild(chip);
+    }
+  }
+
+  document.getElementById('btn-add-tag').addEventListener('click', () => {
+    const name = inpTagName.value.trim();
+    if (!name) return;
+    if (!tagDefs.includes(name)) tagDefs.push(name);
+    activeTag = name;
+    setEditMode('tag');
+    renderTagChips();
+  });
+
+  document.getElementById('btn-clear-tags').addEventListener('click', () => {
+    cellTags.fill('');
+    refreshGridUI();
+    rebuildMesh();
+    render();
+  });
+
+  // --- 5. 2DグリッドUI (+Zが下, +Xが右) ---
+  const gridEl = document.getElementById('grid-2d');
+  const cellEls = [];
+  let isPainting = false;
+
+  function heightLevelClass(h) {
+    if (h <= 0) return 'h0';
+    if (h <= 6) return 'h1';
+    if (h <= 14) return 'h2';
+    if (h <= 26) return 'h3';
+    if (h <= 42) return 'h4';
+    if (h <= 60) return 'h5';
+    if (h <= 78) return 'h6';
+    if (h <= 92) return 'h7';
+    return 'h8';
+  }
+
+  function applyEdit(gx, gz) {
+    const idx = gz * GROUND_DIV + gx;
+    if (editMode === 'paint') {
+      terrainHeights[idx] = brushHeight;
+    } else if (editMode === 'raise') {
+      terrainHeights[idx] = Math.min(MAX_HEIGHT, terrainHeights[idx] + stepAmount);
+    } else if (editMode === 'lower') {
+      terrainHeights[idx] = Math.max(0.0, terrainHeights[idx] - stepAmount);
+    } else if (editMode === 'start') {
+      startCell = { gx, gz };
+    } else if (editMode === 'tag') {
+      const name = inpTagName.value.trim() || activeTag;
+      if (name) {
+        if (!tagDefs.includes(name)) {
+          tagDefs.push(name);
+          renderTagChips();
+        }
+        activeTag = name;
+        cellTags[idx] = name;
+      }
+    } else if (editMode === 'tag-erase') {
+      cellTags[idx] = '';
+    }
+    refreshGridUI();
+    rebuildMesh();
+    render();
+  }
+
+  function refreshGridUI() {
+    for (let i = 0; i < cellEls.length; i++) {
+      const { el, gx, gz } = cellEls[i];
+      const idx = gz * GROUND_DIV + gx;
+      const h = terrainHeights[idx];
+      el.className = `cell ${heightLevelClass(h)}` + (gx === startCell.gx && gz === startCell.gz ? ' start-cell' : '');
+      el.textContent = String(Math.round(h));
+      const tag = cellTags[idx];
+      if (tag) {
+        el.title = `(${gx}, ${gz}) 高さ:${h}m / タグ:${tag}`;
+        const badge = document.createElement('span');
+        badge.className = 'tag-badge';
+        badge.style.background = tagColorRGB(tag).css;
+        el.appendChild(badge);
+      } else {
+        el.title = `(${gx}, ${gz}) 高さ:${h}m`;
+      }
+    }
+  }
+
+  // +Zが下 (row: 0 -> GROUND_DIV-1), +Xが右 (gx: 0 -> GROUND_DIV-1)
+  for (let row = 0; row < GROUND_DIV; row++) {
+    for (let gx = 0; gx < GROUND_DIV; gx++) {
+      const gz = row;
+      const el = document.createElement('div');
+      el.className = 'cell h0';
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPainting = true;
+        applyEdit(gx, gz);
+      });
+      el.addEventListener('pointerenter', () => {
+        if (isPainting && (editMode === 'paint' || editMode === 'tag' || editMode === 'tag-erase')) {
+          applyEdit(gx, gz);
+        }
+      });
+      gridEl.appendChild(el);
+      cellEls.push({ el, gx, gz });
+    }
+  }
+  window.addEventListener('pointerup', () => { isPainting = false; });
+
+  const inpBrushH = document.getElementById('inp-brush-h');
+  const valBrushH = document.getElementById('val-brush-h');
+  const btnModeRaise = document.getElementById('btn-mode-raise');
+  const btnModeLower = document.getElementById('btn-mode-lower');
+
+  function setEditMode(mode) {
+    editMode = mode;
+    document.querySelectorAll('#mode-btns button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  }
+
+  function setBrushHeight(h) {
+    brushHeight = Math.max(0, Math.min(MAX_HEIGHT, h));
+    inpBrushH.value = brushHeight;
+    valBrushH.textContent = `${brushHeight}m`;
+    setEditMode('paint');
+    document.querySelectorAll('#height-btns button').forEach(b => b.classList.toggle('active', Number(b.dataset.h) === brushHeight));
+  }
+
+  inpBrushH.addEventListener('input', () => setBrushHeight(parseFloat(inpBrushH.value)));
+
+  document.querySelectorAll('#mode-btns button').forEach((btn) => {
+    btn.addEventListener('click', () => setEditMode(btn.dataset.mode));
+  });
+
+  document.querySelectorAll('#height-btns button').forEach((btn) => {
+    btn.addEventListener('click', () => setBrushHeight(parseFloat(btn.dataset.h)));
+  });
+
+  document.querySelectorAll('#step-btns button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#step-btns button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      stepAmount = parseFloat(btn.dataset.step);
+      btnModeRaise.textContent = `+${stepAmount}m`;
+      btnModeLower.textContent = `-${stepAmount}m`;
+    });
+  });
+
+  function presetRandom() {
+    for (let gz = 0; gz < GROUND_DIV; gz++) {
+      for (let gx = 0; gx < GROUND_DIV; gx++) {
+        if (gx === startCell.gx && gz === startCell.gz) {
+          terrainHeights[gz * GROUND_DIV + gx] = 0;
+        } else {
+          terrainHeights[gz * GROUND_DIV + gx] = Math.floor(Math.random() * 11) * 2.0; // 0〜20m
+        }
+      }
+    }
+    refreshGridUI(); rebuildMesh(); render();
+  }
+  document.getElementById('btn-flat').addEventListener('click', () => {
+    terrainHeights.fill(0);
+    camera.targetY = 2; camera.dist = 48;
+    syncCamSliders();
+    refreshGridUI(); rebuildMesh(); render();
+  });
+  document.getElementById('btn-random').addEventListener('click', presetRandom);
+  document.getElementById('btn-stairs').addEventListener('click', () => {
+    for (let gz = 0; gz < GROUND_DIV; gz++) {
+      for (let gx = 0; gx < GROUND_DIV; gx++) {
+        terrainHeights[gz * GROUND_DIV + gx] = gz * 10.0; // 0m〜90mの大階段
+      }
+    }
+    startCell = { gx: 5, gz: 0 };
+    camera.targetY = 35; camera.dist = 135; camera.pitch = -0.35;
+    syncCamSliders();
+    refreshGridUI(); rebuildMesh(); render();
+  });
+  document.getElementById('btn-tower').addEventListener('click', () => {
+    for (let gz = 0; gz < GROUND_DIV; gz++) {
+      for (let gx = 0; gx < GROUND_DIV; gx++) {
+        const dx = Math.abs(gx - 4.5);
+        const dz = Math.abs(gz - 4.5);
+        const d = Math.max(dx, dz);
+        if (d < 1.2) terrainHeights[gz * GROUND_DIV + gx] = 100.0;
+        else if (d < 2.2) terrainHeights[gz * GROUND_DIV + gx] = 70.0;
+        else if (d < 3.2) terrainHeights[gz * GROUND_DIV + gx] = 40.0;
+        else if (d < 4.2) terrainHeights[gz * GROUND_DIV + gx] = 18.0;
+        else terrainHeights[gz * GROUND_DIV + gx] = 0.0;
+      }
+    }
+    startCell = { gx: 5, gz: 9 };
+    camera.targetY = 45; camera.dist = 165; camera.pitch = -0.28;
+    syncCamSliders();
+    refreshGridUI(); rebuildMesh(); render();
+  });
+
+  const inpYaw = document.getElementById('inp-yaw');
+  const inpPitch = document.getElementById('inp-pitch');
+  const inpDist = document.getElementById('inp-dist');
+  const inpTargetY = document.getElementById('inp-target-y');
+  const valYaw = document.getElementById('val-yaw');
+  const valPitch = document.getElementById('val-pitch');
+  const valDist = document.getElementById('val-dist');
+  const valTargetY = document.getElementById('val-target-y');
+
+  function syncCamSliders() {
+    let yawDeg = Math.round(camera.yaw * 180 / Math.PI);
+    while (yawDeg > 180) yawDeg -= 360;
+    while (yawDeg < -180) yawDeg += 360;
+    const pitchDeg = Math.round(-camera.pitch * 180 / Math.PI);
+    inpYaw.value = yawDeg; valYaw.textContent = `${yawDeg}°`;
+    inpPitch.value = pitchDeg; valPitch.textContent = `${pitchDeg}°`;
+    inpDist.value = Math.round(camera.dist); valDist.textContent = `${Math.round(camera.dist)}m`;
+    inpTargetY.value = Math.round(camera.targetY); valTargetY.textContent = `${Math.round(camera.targetY)}m`;
+  }
+  inpYaw.addEventListener('input', () => {
+    camera.yaw = parseFloat(inpYaw.value) * Math.PI / 180;
+    valYaw.textContent = `${inpYaw.value}°`; render();
+  });
+  inpPitch.addEventListener('input', () => {
+    camera.pitch = -parseFloat(inpPitch.value) * Math.PI / 180;
+    valPitch.textContent = `${inpPitch.value}°`; render();
+  });
+  inpDist.addEventListener('input', () => {
+    camera.dist = parseFloat(inpDist.value);
+    valDist.textContent = `${inpDist.value}m`; render();
+  });
+  inpTargetY.addEventListener('input', () => {
+    camera.targetY = parseFloat(inpTargetY.value);
+    valTargetY.textContent = `${inpTargetY.value}m`; render();
+  });
+
+  // --- 3Dビュー: 1本指=回転 / 2本指上下スワイプ=高さ変更 / ピンチ=拡大縮小 ---
+  const activePointers = new Map();
+  let lastSingleX = 0, lastSingleY = 0;
+  let lastPinchDist = null;
+  let lastTwoMidY = null;
+
+  function getTwoPointerMetrics() {
+    const pts = Array.from(activePointers.values());
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    return {
+      dist: Math.hypot(dx, dy),
+      midY: (pts[0].y + pts[1].y) * 0.5
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+    if (activePointers.size === 1) {
+      lastSingleX = e.clientX;
+      lastSingleY = e.clientY;
+      lastPinchDist = null;
+      lastTwoMidY = null;
+    } else if (activePointers.size === 2) {
+      const m = getTwoPointerMetrics();
+      lastPinchDist = m.dist;
+      lastTwoMidY = m.midY;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      const dx = e.clientX - lastSingleX;
+      const dy = e.clientY - lastSingleY;
+      lastSingleX = e.clientX;
+      lastSingleY = e.clientY;
+      camera.yaw -= dx * 0.012;
+      camera.pitch = Math.max(-1.4, Math.min(0.18, camera.pitch - dy * 0.01));
+      syncCamSliders();
+      render();
+    } else if (activePointers.size >= 2) {
+      const m = getTwoPointerMetrics();
+      if (lastPinchDist !== null && lastTwoMidY !== null) {
+        const dDist = m.dist - lastPinchDist;
+        const zoomSpeed = Math.max(0.12, camera.dist * 0.006);
+        camera.dist = Math.max(18, Math.min(220, camera.dist - dDist * zoomSpeed));
+
+        const dMidY = m.midY - lastTwoMidY;
+        const heightSpeed = Math.max(0.08, camera.dist * 0.003);
+        camera.targetY = Math.max(0, Math.min(MAX_HEIGHT, camera.targetY + dMidY * heightSpeed));
+
+        syncCamSliders();
+        render();
+      }
+      lastPinchDist = m.dist;
+      lastTwoMidY = m.midY;
+    }
+  });
+
+  function onPointerEnd(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size === 1) {
+      const rem = activePointers.values().next().value;
+      lastSingleX = rem.x;
+      lastSingleY = rem.y;
+      lastPinchDist = null;
+      lastTwoMidY = null;
+    } else if (activePointers.size === 0) {
+      lastPinchDist = null;
+      lastTwoMidY = null;
+    }
+  }
+  canvas.addEventListener('pointerup', onPointerEnd);
+  canvas.addEventListener('pointercancel', onPointerEnd);
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camera.dist = Math.max(18, Math.min(220, camera.dist + e.deltaY * 0.08));
+    syncCamSliders();
+    render();
+  }, { passive: false });
+
+  // --- 6. JSON書き出し・読み込み ---
+  const jsonBox = document.getElementById('json-box');
+  function buildStageJSON() {
+    const sx = -FIELD_HALF + (startCell.gx + 0.5) * TILE_STEP;
+    const sz = -FIELD_HALF + (startCell.gz + 0.5) * TILE_STEP;
+    const sy = terrainHeights[startCell.gz * GROUND_DIV + startCell.gx];
+    const tags = [];
+    for (let gz = 0; gz < GROUND_DIV; gz++) {
+      for (let gx = 0; gx < GROUND_DIV; gx++) {
+        const idx = gz * GROUND_DIV + gx;
+        const tag = cellTags[idx];
+        if (!tag) continue;
+        tags.push({
+          tag,
+          gx,
+          gz,
+          x: -FIELD_HALF + (gx + 0.5) * TILE_STEP,
+          y: terrainHeights[idx],
+          z: -FIELD_HALF + (gz + 0.5) * TILE_STEP
+        });
+      }
+    }
+    return JSON.stringify({
+      version: 7,
+      fieldHalf: FIELD_HALF,
+      groundDiv: GROUND_DIV,
+      tileStep: TILE_STEP,
+      baseY: GROUND_BASE_Y,
+      maxHeight: MAX_HEIGHT,
+      start: { x: sx, y: sy, z: sz, gx: startCell.gx, gz: startCell.gz },
+      heights: Array.from(terrainHeights),
+      tagDefs: Array.from(tagDefs),
+      tags
+    }, null, 2);
+  }
+
+  function applyStageJSON(text) {
+    const data = JSON.parse(text);
+    if (!Array.isArray(data.heights) || data.heights.length !== GROUND_DIV * GROUND_DIV) {
+      throw new Error('heights配列は100要素(10x10)である必要があります');
+    }
+    for (let i = 0; i < GROUND_DIV * GROUND_DIV; i++) {
+      terrainHeights[i] = Math.max(0, Math.min(MAX_HEIGHT, Number(data.heights[i]) || 0));
+    }
+    if (data.start && typeof data.start.gx === 'number' && typeof data.start.gz === 'number') {
+      startCell = {
+        gx: Math.max(0, Math.min(GROUND_DIV - 1, data.start.gx)),
+        gz: Math.max(0, Math.min(GROUND_DIV - 1, data.start.gz))
+      };
+    }
+    cellTags.fill('');
+    if (Array.isArray(data.tagDefs)) {
+      data.tagDefs.forEach(t => {
+        if (typeof t === 'string' && t.trim() && !tagDefs.includes(t.trim())) {
+          tagDefs.push(t.trim());
+        }
+      });
+    }
+    if (Array.isArray(data.tags)) {
+      data.tags.forEach(item => {
+        if (!item || typeof item.tag !== 'string') return;
+        const name = item.tag.trim();
+        if (!name) return;
+        const gx = Math.max(0, Math.min(GROUND_DIV - 1, Number(item.gx) | 0));
+        const gz = Math.max(0, Math.min(GROUND_DIV - 1, Number(item.gz) | 0));
+        cellTags[gz * GROUND_DIV + gx] = name;
+        if (!tagDefs.includes(name)) tagDefs.push(name);
+      });
+    }
+    renderTagChips();
+    refreshGridUI(); rebuildMesh(); render();
+  }
+
+  document.getElementById('btn-export-json').addEventListener('click', () => {
+    jsonBox.value = buildStageJSON();
+  });
+  document.getElementById('btn-copy-json').addEventListener('click', async () => {
+    const text = buildStageJSON();
+    jsonBox.value = text;
+    try { await navigator.clipboard.writeText(text); } catch (_) {}
+  });
+  document.getElementById('btn-download-json').addEventListener('click', () => {
+    const text = buildStageJSON();
+    jsonBox.value = text;
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tether_ball_stage_v7.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  document.getElementById('btn-import-json').addEventListener('click', () => {
+    try { applyStageJSON(jsonBox.value); } catch (err) { alert('読み込みエラー: ' + err.message); }
+  });
+  const fileInput = document.getElementById('file-input');
+  document.getElementById('btn-load-file').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      jsonBox.value = reader.result;
+      try { applyStageJSON(reader.result); } catch (err) { alert('読み込みエラー: ' + err.message); }
+    };
+    reader.readAsText(f);
+  });
+
+  // --- 7. フローティング・ツールパレット（ドラッグ移動 & 折りたたみ） ---
+  const palette = document.getElementById('tool-palette');
+  const pHeader = document.getElementById('palette-header');
+  const pToggle = document.getElementById('palette-toggle-btn');
+
+  function clampPalette() {
+    const rect = palette.getBoundingClientRect();
+    const maxL = Math.max(4, window.innerWidth - rect.width - 4);
+    const maxT = Math.max(4, window.innerHeight - rect.height - 4);
+    let left = parseFloat(palette.style.left);
+    let top = parseFloat(palette.style.top);
+    if (Number.isNaN(left) || Number.isNaN(top)) {
+      left = rect.left;
+      top = rect.top;
+    }
+    left = Math.max(4, Math.min(maxL, left));
+    top = Math.max(4, Math.min(maxT, top));
+    palette.style.right = 'auto';
+    palette.style.left = `${left}px`;
+    palette.style.top = `${top}px`;
+  }
+
+  pToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const collapsed = palette.classList.toggle('collapsed');
+    pToggle.textContent = collapsed ? '開く' : '畳む';
+    pToggle.setAttribute('aria-expanded', String(!collapsed));
+    requestAnimationFrame(clampPalette);
+  });
+
+  let pDragging = false, pId = null, startX = 0, startY = 0, startL = 0, startT = 0;
+  pHeader.addEventListener('pointerdown', (e) => {
+    if (e.target === pToggle || pToggle.contains(e.target)) return;
+    pDragging = true;
+    pId = e.pointerId;
+    const rect = palette.getBoundingClientRect();
+    startX = e.clientX;
+    startY = e.clientY;
+    startL = rect.left;
+    startT = rect.top;
+    palette.style.right = 'auto';
+    palette.style.left = `${startL}px`;
+    palette.style.top = `${startT}px`;
+    palette.classList.add('dragging');
+    pHeader.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  pHeader.addEventListener('pointermove', (e) => {
+    if (!pDragging || e.pointerId !== pId) return;
+    const rect = palette.getBoundingClientRect();
+    const maxL = Math.max(4, window.innerWidth - rect.width - 4);
+    const maxT = Math.max(4, window.innerHeight - rect.height - 4);
+    const nextL = Math.max(4, Math.min(maxL, startL + (e.clientX - startX)));
+    const nextT = Math.max(4, Math.min(maxT, startT + (e.clientY - startY)));
+    palette.style.left = `${nextL}px`;
+    palette.style.top = `${nextT}px`;
+  });
+  const endPDrag = (e) => {
+    if (!pDragging || e.pointerId !== pId) return;
+    pDragging = false;
+    pId = null;
+    palette.classList.remove('dragging');
+    try { pHeader.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  pHeader.addEventListener('pointerup', endPDrag);
+  pHeader.addEventListener('pointercancel', endPDrag);
+
+  window.addEventListener('resize', clampPalette);
+
+  for (let gz = 0; gz < GROUND_DIV; gz++) {
+    for (let gx = 0; gx < GROUND_DIV; gx++) {
+      const cx = -FIELD_HALF + (gx + 0.5) * TILE_STEP;
+      const cz = -FIELD_HALF + (gz + 0.5) * TILE_STEP;
+      const distStart = Math.hypot(cx, cz - (-4));
+      terrainHeights[gz * GROUND_DIV + gx] = distStart < 6.5 ? 0 : Math.floor(Math.random() * 11) * 2.0;
+    }
+  }
+  renderTagChips();
+  refreshGridUI();
+  rebuildMesh();
+  syncCamSliders();
+  render();
+})();
+</script>
+</body>
+</html>
